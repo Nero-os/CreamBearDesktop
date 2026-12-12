@@ -1,6 +1,6 @@
 # 奶油小熊桌面端
 
-Windows x64 · 0.3.0
+Windows x64 · 0.3.1
 
 ## 第一次打开
 
@@ -77,12 +77,15 @@ Windows x64 · 0.3.0
 在安装 .NET 10 SDK 的 Windows x64 环境中构建和测试。
 
 ```powershell
-dotnet publish CreamBear.csproj -c Release --no-self-contained -o dist/CreamBear-0.3.0
+dotnet publish CreamBear.csproj -c Release --no-self-contained -o dist/CreamBear-0.3.1
 dotnet run --project tests/Checks.csproj
 python tests/test_cloud.py
+node tests/animation.cjs
 ```
 
 测试使用临时目录和模拟的网关响应。附加 `-- --local` 可只读检查本机 MineAI 会话。运行 `CreamBear.exe --preview` 会在程序目录的上一级生成 preview 文件夹，使用隔离数据捕获五个页面并执行界面自检，随后退出。
+
+动画测试需要 Node.js，使用实际模型和模拟时钟检查衣领变形、连续点头、入睡与唤醒，以及不同刷新率下的绘制频率。客户端以每秒 60 帧为目标，实际帧率取决于 WebView2 和设备负载。
 
 ## 素材与运行库
 

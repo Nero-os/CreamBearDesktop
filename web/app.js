@@ -75,7 +75,7 @@ function pat(){
   heart.style.cssText='top:32%;left:64%';setTimeout(()=>heart.remove(),1400);
 }
 $('#pat').onclick=pat;
-$('#sleep').onclick=()=>motion(sleeping?'nod':'sleep');
+$('#sleep').onclick=()=>motion(sleeping?'wake':'sleep');
 $('#model').onmousedown=e=>{if(pet && e.button===0)send('drag')};
 $('#model').ondblclick=()=>{if(pet)send('pet')};
 $('#model').onclick=()=>{if(!pet)pat()};

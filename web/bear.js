@@ -1,22 +1,27 @@
 // Cubism Core owns the deformers. This renderer targets CreamBear's single normal-blend atlas.
 (() => {
   const canvas = document.querySelector('#model');
-  let action = '', start = 0, sleep = false;
+  let action = '', start = 0, sleep = false, starting = false;
   window.bear = (name) => {
     sleep = name === 'sleep';
-    action = name;
-    start = performance.now();
+    if (!sleep && name!=='wake') {
+      starting = true;
+      action = name;
+      start = performance.now();
+    }
     document.body.classList.toggle('sleeping', sleep);
   };
 
+  function cubic(p,q,r,s,t) {
+    return p*(1-t)**3 + 3*q*t*(1-t)**2 + 3*r*t*t*(1-t) + s*t**3;
+  }
   function sample(segments, time) {
     let x = segments[0], y = segments[1];
     for (let i=2; i<segments.length;) {
       const type = segments[i++];
       if (type === 1) {
-        const [a,b,c,d,u,v] = segments.slice(i,i+6);
+        const a=segments[i], b=segments[i+1], c=segments[i+2], d=segments[i+3], u=segments[i+4], v=segments[i+5];
         if (time <= u) {
-          const cubic = (p,q,r,s,t) => p*(1-t)**3 + 3*q*t*(1-t)**2 + 3*r*t*t*(1-t) + s*t**3;
           let lo=0, hi=1;
           for(let k=0; k<10; k++){
             const mid=(lo+hi)/2;
@@ -49,6 +54,8 @@
     ]);
     const moc=core.Moc.fromArrayBuffer(bytes), model=core.Model.fromMoc(moc);
     const p=model.parameters, draw=model.drawables;
+    model.update();
+    const neck=bindCreamBearNeck(draw,model.canvasinfo);
     const index=Object.fromEntries(p.ids.map((id,i)=>[id,i]));
     const clips=Object.fromEntries(names.map((k,i)=>[k,motions[i]]));
     function apply(clip,t,weight=1) {
@@ -76,14 +83,40 @@
     const framing=gl.getUniformLocation(prog,'framing'), opacity=gl.getUniformLocation(prog,'opacity');
     const pos=gl.getAttribLocation(prog,'pos'),uv=gl.getAttribLocation(prog,'uv');
     gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(uv);
-    function buffer(target, data){
-      const b=gl.createBuffer(); gl.bindBuffer(target,b); gl.bufferData(target,data,gl.STATIC_DRAW);return b;
+    function buffer(target, data, usage=gl.STATIC_DRAW){
+      const b=gl.createBuffer(); gl.bindBuffer(target,b); gl.bufferData(target,data,usage);return b;
     }
-    const meshes=draw.ids.map((_,i)=>({i,xy:gl.createBuffer(),
+    const meshes=draw.ids.map((_,i)=>({i,xy:buffer(gl.ARRAY_BUFFER,draw.vertexPositions[i].byteLength,gl.DYNAMIC_DRAW),
       uv:buffer(gl.ARRAY_BUFFER,draw.vertexUvs[i]),tri:buffer(gl.ELEMENT_ARRAY_BUFFER,draw.indices[i])}));
-    let last=-100,blink=1.8;
+    let last=0,next=0,blink=1.8,rest=0,ready=false;
+    const previous=p.defaultValues.slice(), startPose=p.defaultValues.slice();
+    function blend(i,target,weight) {
+      p.values[i]+=(target-p.values[i])*weight;
+    }
+    function doze(t,dt) {
+      rest=Math.max(0,Math.min(1,rest+dt*(sleep?1/0.95:-1/0.72)));
+      if(!rest) return;
+      const amount=rest*rest*(3-2*rest);
+      const phase=t*2*Math.PI/5.6;
+      const wave=Math.sin(phase);
+      blend(index.ParamBreath,0.5+0.4*wave,amount);
+      blend(index.ParamBodyAngleX,0,amount);
+      blend(index.ParamBodyAngleY,-1.6+1.1*wave,amount);
+      blend(index.ParamBodyAngleZ,-0.6,amount);
+      blend(index.ParamAngleX,0,amount);
+      blend(index.ParamAngleY,-8+1.2*Math.sin(phase-0.4),amount);
+      blend(index.ParamAngleZ,-3+0.4*Math.cos(phase),amount);
+      const lids=Math.min(1,rest*3);
+      const closed=lids*lids*(3-2*lids);
+      blend(index.ParamEyeLOpen,0,closed);
+      blend(index.ParamEyeROpen,0,closed);
+    }
     function render(now){
-      if(now-last < (sleep?100:32)) return;
+      // Keep the cadence across fractional refresh intervals, skipping missed frames.
+      if(now+1<next) return;
+      const interval=1000/60;
+      next+=interval*(1+Math.floor((now+1-next)/interval));
+      const dt=Math.min(0.1,(now-last)/1000);
       last=now;
       const w=canvas.clientWidth,h=canvas.clientHeight;
       if(!w||!h) return;
@@ -91,16 +124,28 @@
       if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){
         canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);gl.viewport(0,0,canvas.width,canvas.height);
       }
-      const t=now/1000, since=(now-start)/1000;
+      const t=now/1000, since=Math.max(0,(now-start)/1000);
+      if(starting) {
+        startPose.set(previous);
+        starting=false;
+      }
       p.values.set(p.defaultValues);
       apply(clips.idle,t%clips.idle.Meta.Duration);
       const a=clips[action];
-      if(a && since<a.Meta.Duration) apply(a,since,Math.min(1,since*6,(a.Meta.Duration-since)*5));
+      if(a && since<a.Meta.Duration) {
+        apply(a,since,Math.min(1,since*6,(a.Meta.Duration-since)*5));
+        // Rapid pats can interrupt a deep nod. Ease out of the last pose.
+        if(since<0.16) {
+          const f=since/0.16;
+          for(let i=0;i<p.values.length;i++) blend(i,startPose[i],1-f*f*(3-2*f));
+        }
+      }
+      previous.set(p.values);
       if(t>=blink){
         if(t-blink>clips.blink.Meta.Duration) blink=t+2+Math.random()*3;
         else apply(clips.blink,t-blink);
       }
-      if(sleep) p.values[index.ParamEyeLOpen]=p.values[index.ParamEyeROpen]=0;
+      doze(t,dt);
       model.update();
       // Frame the bust on the companion page, and show the complete model in pet mode.
       const pet=document.body.classList.contains('pet');
@@ -113,14 +158,17 @@
         const i=m.i;
         if(draw.opacities[i]<=0) continue;
         gl.bindBuffer(gl.ARRAY_BUFFER,m.xy);
-        gl.bufferData(gl.ARRAY_BUFFER,draw.vertexPositions[i],gl.DYNAMIC_DRAW);
+        gl.bufferSubData(gl.ARRAY_BUFFER,0,i===neck.body?neck.positions():draw.vertexPositions[i]);
         gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
         gl.bindBuffer(gl.ARRAY_BUFFER,m.uv);gl.vertexAttribPointer(uv,2,gl.FLOAT,false,0,0);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.tri);gl.uniform1f(opacity,draw.opacities[i]);
         gl.drawElements(gl.TRIANGLES,draw.indices[i].length,gl.UNSIGNED_SHORT,0);
       }
       draw.resetDynamicFlags();
-      document.body.dataset.model='live';
+      if(!ready) {
+        document.body.dataset.model='live';
+        ready=true;
+      }
     }
     function frame(t){render(t);requestAnimationFrame(frame)}
     canvas.addEventListener('webglcontextlost',()=>document.body.dataset.model='fallback');
