@@ -116,7 +116,7 @@ function line(text,me=false,source='本机助手'){
 }
 function busy(value){
   pending=value;$('#send').innerHTML=icon(value?'x':'send');$('#send').title=value?'停止等待':'发送';
-  for(const id of ['clear','connect','disconnect']) $('#'+id).disabled=value;
+  for(const id of ['clear','connect','disconnect','probe']) $('#'+id).disabled=value;
   drawChat();
 }
 $('#speak').onclick=()=>{
@@ -137,6 +137,7 @@ $('#text').onkeydown=e=>{
 };
 $('#composer').onsubmit=e=>{
   e.preventDefault();
+  if(checking){toast('请等服务检查结束后再发送。');return}
   if(pending){send('cancel');return}
   const text=$('#text').value.trim();if(!text)return;
   if(!cfg.url || /^(codex\s*进度|监工报告)[？?]?$/i.test(text)){
@@ -225,19 +226,54 @@ function prefs(){send('preferences',{monitor:$('#monitor').checked,notify:$('#no
 $('#alerts').onclick=()=>{$('#notify').checked=!cfg.notify;prefs()};
 $('#monitor').onchange=$('#notify').onchange=prefs;
 $('#disconnect').onclick=()=>confirmAction('移除本机令牌并切换为本地模式？',()=>send('disconnect'));
+let identity='',checking=false;
+function showKey(path){
+  identity=path;
+  $('#keyName').textContent=path?path.split(/[\\/]/).pop():'使用 Windows 默认密钥或 ssh-agent';
+  $('#resetKey').hidden=!path;
+}
+$('#pickKey').onclick=()=>send('identity');
+$('#resetKey').onclick=()=>showKey('');
+function formMode(){
+  const ssh=$('#transport').value==='ssh',hermes=$('#provider').value==='hermes';
+  $('#sshFields').disabled=$('#sshFields').hidden=!ssh;
+  $('#directFields').hidden=$('#url').disabled=ssh;
+  $('#agentField').hidden=$('#agent').disabled=hermes;
+  $('#secretLabel').textContent=hermes?'Hermes API_SERVER_KEY':'OpenClaw 网关令牌';
+  $('#hint').textContent=hermes?'先开启 Hermes API 服务。「检查服务」不发送密钥。桌面端使用独立会话，不同步微信记录。':'请在私有网关开启 chatCompletions，令牌具有网关操作权限。';
+  $('#token').value='';$('#result').textContent='';
+}
+$('#provider').onchange=()=>{
+  $('#apiPort').value=$('#provider').value==='hermes'?'8642':'18789';
+  $('#url').value='';formMode();
+};
+$('#transport').onchange=formMode;
+function checkingCloud(active){
+  checking=active;$('#gateway').inert=active;$('#send').disabled=active;
+}
 $('#gateway').onsubmit=e=>{
-  e.preventDefault();$('#connect').disabled=true;$('#result').textContent='正在检测网关…';
-  send('connect',{url:$('#url').value,agent:$('#agent').value.trim(),token:$('#token').value});
+  e.preventDefault();if(checking || pending)return;
+  const probe=e.submitter?.id==='probe';
+  if(!probe && !$('#token').value.trim()){$('#result').textContent='请先填写密钥。';$('#token').focus();return}
+  checkingCloud(true);$('#result').textContent=probe?'正在检查服务…':'正在验证密钥…';
+  send(probe?'probe':'connect',{url:$('#url').value,agent:$('#agent').value.trim(),token:probe?'':$('#token').value,
+    provider:$('#provider').value,tunnel:$('#transport').value==='ssh',host:$('#host').value.trim(),
+    user:$('#user').value.trim(),port:$('#port').value,apiPort:$('#apiPort').value,identity});
 };
 function config(data){
-  if(data.url!==cfg.url || data.agent!==cfg.agent){
-    $('#url').value=data.url;$('#agent').value=data.agent;$('#token').value='';$('#result').textContent='';
+  if(data.url!==cfg.url || data.agent!==cfg.agent || data.provider!==cfg.provider || JSON.stringify(data.ssh)!==JSON.stringify(cfg.ssh)){
+    $('#provider').value=data.url?data.provider:'hermes';
+    $('#transport').value=data.url&&!data.ssh?'url':'ssh';
+    $('#url').value=data.ssh?'':data.url;$('#agent').value=data.provider==='openclaw'?data.agent:'default';
+    $('#host').value=data.ssh?.host||'';$('#user').value=data.ssh?.user||'ubuntu';
+    $('#port').value=data.ssh?.port||22;$('#apiPort').value=data.ssh?.apiPort||8642;
+    showKey(data.ssh?.identity||'');formMode();
   }
   cfg=data;
-  $('#mode').textContent=cfg.url?'云端会话':'本地模式';$('#mode').classList.toggle('online',!!cfg.url);
+  $('#mode').textContent=cfg.url?(cfg.provider==='hermes'?'Hermes':'OpenClaw'):'本地模式';$('#mode').classList.toggle('online',!!cfg.url);
   $('#greeting').textContent=greeting()+'，我在这儿陪你。 ✨\n'+
     (cfg.url?'今天想从哪里开始？':'可以问我「Codex 进度」，也可以连上云端聊聊天。');
-  $('#link span').textContent=cfg.url?'云端设置':'连接 OpenClaw';
+  $('#link span').textContent=cfg.url?'云端设置':'连接云端';
   $('#cloudState').textContent=cfg.url?'已配置':'未连接';$('#disconnect').hidden=!cfg.url;
   $('#monitor').checked=cfg.monitor;$('#notify').checked=cfg.notify;$('#notify').disabled=!cfg.monitor;
   drawTasks();
@@ -254,10 +290,12 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
       $('#petLabel').textContent=d.text;$('#petLabel').classList.add('show');clearTimeout(petTimeout);
       petTimeout=setTimeout(()=>{$('#petLabel').classList.remove('show');$('#petLabel').textContent='双击我回到小屋'},4500);
       toast(d.text);motion('nod');break;
-    case 'connected':$('#connect').disabled=false;$('#token').value='';$('#result').textContent=d.text;motion('nod');break;
+    case 'identity':showKey(d.path);break;
+    case 'probed':checkingCloud(false);$('#result').textContent=d.text;break;
+    case 'connected':checkingCloud(false);$('#token').value='';$('#result').textContent=d.text;motion('nod');break;
     case 'reply':busy(false);line(d.text,false,'奶油小熊');break;
     case 'error':
-      if(d.action==='connect'){$('#connect').disabled=false;$('#result').textContent=d.text}
+      if(d.action==='connect'||d.action==='probe'){checkingCloud(false);$('#result').textContent=d.text}
       else if(d.action==='chat'){busy(false);line(d.text,false,'连接提示')}
       else toast(d.text);
       break;

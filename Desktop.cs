@@ -139,7 +139,7 @@ internal sealed class Desktop : Window
         Post(new {type="pet", pet});
     }
 
-    void Sync() => Post(new {type="config", profile.Cloud.Url,profile.Cloud.Agent,profile.Monitor,
+    void Sync() => Post(new {type="config", profile.Cloud.Url,profile.Cloud.Agent,profile.Cloud.Provider,profile.Cloud.Ssh,profile.Monitor,
         profile.Notify,profile.Project,profile.Watch});
 
     async Task Scan()
@@ -215,12 +215,26 @@ internal sealed class Desktop : Window
                 case "disconnect":
                     profile.Cloud = new(); profile.Thread = Guid.NewGuid().ToString("N");
                     profile.Save(FileName); Sync(); break;
+                case "identity":
+                    var keyPicker = new Microsoft.Win32.OpenFileDialog { Title = "选择本机 SSH 私钥（不会上传）", CheckFileExists = true };
+                    if (keyPicker.ShowDialog(this) == true) Post(new {type="identity",path=keyPicker.FileName});
+                    break;
+                case "probe":
                 case "connect":
-                    var cfg = Connection.Validate(Get("url"),Get("agent"),Get("token"));
+                    SshTarget? target = null;
+                    if (Flag("tunnel"))
+                    {
+                        if (!int.TryParse(Get("port"), out int port) || !int.TryParse(Get("apiPort"), out int apiPort))
+                            throw new InvalidDataException("请输入有效端口。");
+                        target = new(Get("host"),Get("user"),port,apiPort,Get("identity"));
+                    }
+                    var cfg = Connection.Validate(Get("url"),Get("agent"),Get("token"),Get("provider"),target,action=="probe");
                     using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
                     {
                         var info = await Gateway.Instance.Request(cfg,"",null,cts.Token);
-                        if (cfg.Url != profile.Cloud.Url || cfg.Agent != profile.Cloud.Agent)
+                        if (action=="probe") { Post(new {type="probed",text=info}); break; }
+                        if (cfg.Url != profile.Cloud.Url || cfg.Agent != profile.Cloud.Agent ||
+                            cfg.Provider != profile.Cloud.Provider || cfg.Ssh != profile.Cloud.Ssh)
                             profile.Thread = Guid.NewGuid().ToString("N");
                         profile.Cloud = cfg; profile.Save(FileName); Sync();
                         Post(new {type="connected",text=info});
@@ -244,7 +258,8 @@ internal sealed class Desktop : Window
             var reason = ex switch {
                 InvalidDataException => ex.Message,
                 OperationCanceledException => "已取消或等待超时，远端任务可能仍在运行。",
-                HttpRequestException => "无法连接网关，请检查地址、证书和网络。",
+                HttpRequestException failed when failed.GetBaseException() is InvalidDataException cause => cause.Message,
+                HttpRequestException => "无法连接网关，请检查服务、端口、证书和网络。",
                 JsonException => "返回内容不是预期的 JSON，请检查接口路径。",
                 _ => "操作失败，请检查本地文件权限或设置。"
             };
@@ -270,6 +285,11 @@ internal sealed class Desktop : Window
         var check = await Core.ExecuteScriptAsync("""
             (()=>{
               const el = s=>document.querySelector(s);
+              const hermes=el('#provider').value==='hermes' && el('#apiPort').value==='8642';
+              el('#provider').value='openclaw'; el('#provider').onchange();
+              const openclaw=el('#apiPort').value==='18789' && !el('#agent').disabled;
+              el('#transport').value='url'; el('#transport').onchange();
+              const direct=!el('#url').disabled && el('#sshFields').disabled;
               el('[data-tab=chat]').click();
               el('#text').value='Codex 进度';el('#composer').requestSubmit();
               let chat=el('#messages').children.length===2;
@@ -283,7 +303,7 @@ internal sealed class Desktop : Window
               el('.entry button:last-child').click();el('#yes').click();
               const remove=!el('.entry');
               el('[data-tab=tasks]').click();
-              return {chat,sleep,diary,edit,remove,petReturn:!document.body.classList.contains('pet'),
+              return {hermes,openclaw,direct,chat,sleep,diary,edit,remove,petReturn:!document.body.classList.contains('pet'),
                 tasks:el('#tasks').classList.contains('active')};
             })()
             """);

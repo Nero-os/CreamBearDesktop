@@ -73,6 +73,12 @@ h1{font-size:22px;margin:0;letter-spacing:.5px}.card,.project{padding:20px 22px;
 label{display:block;margin:11px 0;font-size:13px}input:not([type=checkbox]){display:block;width:100%;padding:8px 11px;margin-top:5px;border:1px solid #e1daed;border-radius:10px;background:#fcfbff;outline-color:#b8a2e6}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 #result{font-size:13px;color:var(--accent);margin-bottom:10px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pair label{min-width:0;margin-bottom:2px}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+fieldset .row{gap:10px;margin-top:14px}#keyName{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+select{display:block;border:1px solid #e1daed;border-radius:10px;width:100%;padding:9px;color:var(--ink);background:#fcfbff;outline-color:#b8a2e6;font:inherit;margin-top:5px}
+#gateway .end{flex-wrap:wrap}
 #toast,dialog{border-radius:17px;box-shadow:0 6px 32px #39256023;border:0;padding:26px;color:var(--ink);max-width:360px}
 dialog .end{margin-top:19px}dialog::backdrop{background:#27184853}
 #toast{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;pointer-events:none;background:#493963;color:#fff;opacity:0;transition:.18s;padding:10px 17px;max-width:90%;width:max-content;font-size:13px}
