@@ -1,4 +1,5 @@
 global using System.IO;
+global using System.Text;
 global using System.Text.Json;
 using System.Net.Http;
 using CreamBear;
@@ -29,6 +30,10 @@ try {
     Check(watch.Read("E:\\Other").Count==0,"project isolation");
     var task = watch.Read(project).Single();
     Check(task.Title=="My test" && task.State=="started","indexed local task");
+    var snapshot=JsonSerializer.Serialize(Pairing.Snapshot(task,true));
+    Check(!snapshot.Contains(task.Title) && !snapshot.Contains("MineAI") && !snapshot.Contains(id) &&
+        !snapshot.Contains("Project") && snapshot.Contains("started"),"status sync omits title, path, and ID");
+    Check(JsonSerializer.Serialize(Pairing.Snapshot(task,false)).Contains("\"updated\":0"), "paused status omits timestamp");
     File.AppendAllText(path,JsonSerializer.Serialize(new { type="response_item",payload=new string('x',1200000) })+"\n");
     Check(new CodexWatch(root.FullName).Read(project).Single().State=="started","large intervening row");
     File.AppendAllText(path,Event("task_complete")+"{\"type\":");
@@ -73,6 +78,28 @@ try {
         var rows = local.Read(project);
         Check(rows.Count > 0,"local MineAI metadata read");
         Console.WriteLine("Count: "+rows.Count+", latest state: "+rows.First().State);
+    }
+    if (args.Contains("--paired"))
+    {
+        var pair=new Pairing(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CreamBearDesktop"));
+        Check(pair.Available,"pair files");
+        await pair.Request(new { op="probe" }, default);
+        Check(true,"live SSH and Hermes models");
+        var home = Environment.GetEnvironmentVariable("CODEX_HOME") ??
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
+        var latest = new CodexWatch(home).Read(project).FirstOrDefault();
+        Check(latest!=null,"local task for limited sync");
+        await pair.Request(Pairing.Snapshot(latest,true), default);
+        Check(true,"remote status write");
+        if (args.Contains("--verify-chat"))
+        {
+            var query = new {op="chat",thread=Guid.NewGuid().ToString("N"),
+                text="奶油小熊配对测试。请仅调用 creambear 的 get_codex_status 工具一次，禁止调用其他工具或发送外部消息。只回复工具返回的 last_event 时间戳（保留秒和时区）以及 stale 值。没有该工具就只回复 NO_TOOL。"};
+            var reply=await pair.Request(query,default,true);
+            Check(reply.Length>0,"live Hermes chat");
+            var expected = latest!.Updated.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss");
+            Console.WriteLine("MCP timestamp match: "+reply.Contains(expected)+", fresh: "+reply.Contains("false",StringComparison.OrdinalIgnoreCase)+", tool unavailable: "+reply.Contains("NO_TOOL"));
+        }
     }
 } finally {root.Delete(true);}
 

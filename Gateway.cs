@@ -93,6 +93,7 @@ internal sealed class Profile
     public bool Notify { get; set; }
     public string Watch { get; set; } = "";
     public bool Monitor { get; set; } = true;
+    public bool ShareProgress { get; set; }
 
     public void Save(string path)
     {

@@ -1,0 +1,74 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+
+namespace CreamBear;
+
+internal sealed class Pairing(string root)
+{
+    string Known => Path.Combine(root,"pair","known_hosts");
+    string Key => Path.Combine(root,"pair","desktop_ed25519");
+    public bool Available => File.Exists(Known) && File.Exists(Key);
+
+    ProcessStartInfo StartInfo()
+    {
+        if (!Available) throw new InvalidDataException("未找到本机专用配对文件。");
+        var host = File.ReadLines(Known).FirstOrDefault()?.Split(' ')[0];
+        if (!IPAddress.TryParse(host,out var address) || address.AddressFamily!=AddressFamily.InterNetwork)
+            throw new InvalidDataException("配对主机地址无效。");
+        var exe = Path.Combine(Environment.SystemDirectory,"OpenSSH","ssh.exe");
+        var info = new ProcessStartInfo(exe) {
+            CreateNoWindow=true,UseShellExecute=false,RedirectStandardInput=true,
+            RedirectStandardOutput=true,RedirectStandardError=true,StandardInputEncoding=new UTF8Encoding(false),
+            StandardOutputEncoding=Encoding.UTF8
+        };
+        foreach (string arg in new[]{"-F","none","-T","-o","BatchMode=yes","-o","IdentitiesOnly=yes",
+            "-o","StrictHostKeyChecking=yes","-o","UpdateHostKeys=no","-o","GlobalKnownHostsFile=none",
+            "-o","HostKeyAlgorithms=ssh-ed25519","-o","UserKnownHostsFile=\""+Known.Replace('\\','/')+"\"",
+            "-o","ConnectTimeout=10","-o","ForwardAgent=no","-o","ClearAllForwardings=yes",
+            "-i",Key,"ubuntu@"+address,"creambear"}) info.ArgumentList.Add(arg);
+        return info;
+    }
+
+    public static object Snapshot(Activity? item,bool active) => new {
+        op="sync", state=active ? item?.State ?? "empty" : "paused",
+        updated=active ? item?.Updated.ToUnixTimeSeconds() ?? 0 : 0
+    };
+
+    public async Task<string> Request(object data,CancellationToken ct,bool chat=false)
+    {
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(chat?175:22));
+        using var client=Process.Start(StartInfo()) ?? throw new InvalidDataException("无法启动 OpenSSH。");
+        using var cancel=deadline.Token.Register(()=>{
+            try { if(!client.HasExited) client.Kill(); }
+            catch(InvalidOperationException) { }
+            catch(System.ComponentModel.Win32Exception) { }
+        });
+        var stdout=client.StandardOutput.ReadToEndAsync();
+        var stderr=client.StandardError.ReadToEndAsync();
+        await client.StandardInput.WriteLineAsync(JsonSerializer.Serialize(data));
+        client.StandardInput.Close();
+        await client.WaitForExitAsync(deadline.Token);
+        var error=await stderr;
+        var reply=await stdout;
+        deadline.Token.ThrowIfCancellationRequested();
+        if (client.ExitCode!=0)
+            throw new InvalidDataException(error switch {
+                var e when e.Contains("Permission denied") => "配对尚未授权，请确认云端配对脚本运行成功。",
+                var e when e.Contains("Host key verification failed") || e.Contains("HOST IDENTIFICATION HAS CHANGED") =>
+                    "主机身份不符，已停止连接。请核实云端公钥。",
+                _ => "配对通道连接失败，请检查网络、SSH 和云端配对程序。"
+            });
+        using var json=JsonDocument.Parse(reply);
+        var msg=json.RootElement;
+        if (!msg.TryGetProperty("ok",out var ok) || ok.ValueKind!=JsonValueKind.True)
+            throw new InvalidDataException(msg.TryGetProperty("code",out var code)?code.GetString() switch {
+                "offline" => "SSH 已通，但 Hermes 接口暂不可用。",
+                "http_401" or "http_403" => "Hermes 拒绝了服务器本机的认证。",
+                "http_429" => "请求太频繁，请稍后重试。",
+                _ => "云端没有返回有效结果，请检查 Hermes 服务。"
+            } : "云端接口检查失败。");
+        return chat ? msg.GetProperty("text").GetString()! : "已通过专用 SSH 配对连接 Hermes。";
+    }
+}

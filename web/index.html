@@ -84,9 +84,18 @@
       <div id="entries"></div>
     </section>
     <section id="settings" class="panel">
-      <div class="row"><h1>设置</h1><small>Cream Bear · 0.2</small></div>
+      <div class="row"><h1>设置</h1><small>Cream Bear · 0.3</small></div>
+      <div class="card" id="paired" hidden>
+        <div class="row"><b>奶油小熊 · 腾讯云 Hermes</b><small id="pairedState">等待连接</small></div>
+        <p>使用本机专用密钥连接，API 密钥留在云端。桌面聊天使用独立会话。</p>
+        <label class="row">允许微信小熊查询 Codex 进度<input id="share" type="checkbox" checked></label>
+        <p>仅同步关注或最近一个会话的状态和时间，不含标题、代码、目录和对话。停用后，云端旧记录最多 3 分钟后标记过期。</p>
+        <div class="row"><small id="syncState"></small><button class="primary" id="pairNow">连接并验证</button></div>
+        <p id="pairResult" hidden></p>
+      </div>
       <form id="gateway" class="card">
         <div class="row"><b>云端聊天</b><small id="cloudState"></small></div>
+        <details id="other"><summary>手动设置其他连接</summary>
         <div class="pair">
           <label>智能体平台<select id="provider"><option value="hermes">Hermes Agent</option><option value="openclaw">OpenClaw</option></select></label>
           <label>连接方式<select id="transport"><option value="ssh">SSH 安全转发</option><option value="url">私有网关地址</option></select></label>
@@ -104,12 +113,14 @@
         <label><span id="secretLabel">Hermes API_SERVER_KEY</span><input id="token" type="password" autocomplete="off" placeholder="验证成功后在本机加密保存"></label>
         <p id="hint"></p>
         <div id="result" role="status"></div>
-        <div class="end"><button type="button" id="disconnect" class="small">移除连接</button><button type="submit" class="small" id="probe">检查服务</button><button type="submit" class="primary" id="connect">验证并保存</button></div>
+        <div class="end"><button type="submit" class="small" id="probe">检查服务</button><button type="submit" class="primary" id="connect">验证并保存</button></div>
+        </details>
+        <button type="button" id="disconnect" class="small" hidden>移除本机连接</button>
       </form>
       <div class="card">
         <label class="row">只读查看本机 Codex 任务<input type="checkbox" id="monitor"></label>
         <label class="row">任务结束或中断时通知我<input type="checkbox" id="notify"></label>
-        <p>每 12 秒检查一次所选目录的会话。任务记录和日记不会自动上传。</p>
+        <p>每 12 秒检查一次所选目录的会话。日记和任务原文仅保存在本机。</p>
       </div>
     </section>
     <div id="toast" role="status"></div>

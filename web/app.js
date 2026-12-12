@@ -116,7 +116,7 @@ function line(text,me=false,source='本机助手'){
 }
 function busy(value){
   pending=value;$('#send').innerHTML=icon(value?'x':'send');$('#send').title=value?'停止等待':'发送';
-  for(const id of ['clear','connect','disconnect','probe']) $('#'+id).disabled=value;
+  for(const id of ['clear','connect','disconnect','probe','pairNow']) $('#'+id).disabled=value;
   drawChat();
 }
 $('#speak').onclick=()=>{
@@ -225,7 +225,13 @@ $('#journal').onsubmit=e=>{
 function prefs(){send('preferences',{monitor:$('#monitor').checked,notify:$('#notify').checked})}
 $('#alerts').onclick=()=>{$('#notify').checked=!cfg.notify;prefs()};
 $('#monitor').onchange=$('#notify').onchange=prefs;
-$('#disconnect').onclick=()=>confirmAction('移除本机令牌并切换为本地模式？',()=>send('disconnect'));
+$('#disconnect').onclick=()=>confirmAction('断开本机连接并停止同步？服务器上的配对授权会保留。',()=>send('disconnect'));
+$('#pairNow').onclick=()=>{
+  if(pending||checking)return;
+  checkingCloud(true);$('#pairResult').hidden=false;$('#pairResult').textContent='正在核验服务器身份及 Hermes 接口…';
+  send('pair',{share:$('#share').checked});
+};
+$('#share').onchange=()=>{if(cfg.provider==='paired')send('share',{enabled:$('#share').checked})};
 let identity='',checking=false;
 function showKey(path){
   identity=path;
@@ -249,7 +255,7 @@ $('#provider').onchange=()=>{
 };
 $('#transport').onchange=formMode;
 function checkingCloud(active){
-  checking=active;$('#gateway').inert=active;$('#send').disabled=active;
+  checking=active;$('#gateway').inert=active;$('#paired').inert=active;$('#send').disabled=active;
 }
 $('#gateway').onsubmit=e=>{
   e.preventDefault();if(checking || pending)return;
@@ -261,16 +267,25 @@ $('#gateway').onsubmit=e=>{
     user:$('#user').value.trim(),port:$('#port').value,apiPort:$('#apiPort').value,identity});
 };
 function config(data){
+  const paired=data.provider==='paired';
+  $('#paired').hidden=!data.canPair;
+  $('#pairNow').textContent=paired?'重新验证':'连接并验证';
+  $('#pairedState').textContent=paired?'已配对':'等待连接';
+  if(paired)$('#share').checked=data.shareProgress;
+  if(!data.shareProgress)$('#syncState').textContent=paired?'未同步':'';
+  if(data.shareProgress && !cfg.shareProgress)$('#syncState').textContent='等待首次同步';
   if(data.url!==cfg.url || data.agent!==cfg.agent || data.provider!==cfg.provider || JSON.stringify(data.ssh)!==JSON.stringify(cfg.ssh)){
-    $('#provider').value=data.url?data.provider:'hermes';
-    $('#transport').value=data.url&&!data.ssh?'url':'ssh';
-    $('#url').value=data.ssh?'':data.url;$('#agent').value=data.provider==='openclaw'?data.agent:'default';
+    $('#other').open=!data.canPair||(!paired&&!!data.url);
+    $('#pairResult').hidden=true;
+    $('#provider').value=data.url&&!paired?data.provider:'hermes';
+    $('#transport').value=data.url&&!data.ssh&&!paired?'url':'ssh';
+    $('#url').value=(paired||data.ssh)?'':data.url;$('#agent').value=data.provider==='openclaw'?data.agent:'default';
     $('#host').value=data.ssh?.host||'';$('#user').value=data.ssh?.user||'ubuntu';
     $('#port').value=data.ssh?.port||22;$('#apiPort').value=data.ssh?.apiPort||8642;
     showKey(data.ssh?.identity||'');formMode();
   }
   cfg=data;
-  $('#mode').textContent=cfg.url?(cfg.provider==='hermes'?'Hermes':'OpenClaw'):'本地模式';$('#mode').classList.toggle('online',!!cfg.url);
+  $('#mode').textContent=cfg.url?(cfg.provider==='openclaw'?'OpenClaw':'Hermes'):'本地模式';$('#mode').classList.toggle('online',!!cfg.url);
   $('#greeting').textContent=greeting()+'，我在这儿陪你。 ✨\n'+
     (cfg.url?'今天想从哪里开始？':'可以问我「Codex 进度」，也可以连上云端聊聊天。');
   $('#link span').textContent=cfg.url?'云端设置':'连接云端';
@@ -292,10 +307,15 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
       toast(d.text);motion('nod');break;
     case 'identity':showKey(d.path);break;
     case 'probed':checkingCloud(false);$('#result').textContent=d.text;break;
-    case 'connected':checkingCloud(false);$('#token').value='';$('#result').textContent=d.text;motion('nod');break;
+    case 'shared':if(cfg.shareProgress)$('#syncState').textContent=d.text;break;
+    case 'connected':checkingCloud(false);$('#token').value='';
+      if(cfg.provider==='paired'){$('#pairResult').hidden=false;$('#pairResult').textContent=d.text}
+      else $('#result').textContent=d.text;
+      motion('nod');break;
     case 'reply':busy(false);line(d.text,false,'奶油小熊');break;
     case 'error':
-      if(d.action==='connect'||d.action==='probe'){checkingCloud(false);$('#result').textContent=d.text}
+      if(d.action==='pair'){checkingCloud(false);$('#pairResult').hidden=false;$('#pairResult').textContent=d.text}
+      else if(d.action==='connect'||d.action==='probe'){checkingCloud(false);$('#result').textContent=d.text}
       else if(d.action==='chat'){busy(false);line(d.text,false,'连接提示')}
       else toast(d.text);
       break;

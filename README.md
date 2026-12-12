@@ -1,6 +1,6 @@
 # 奶油小熊桌面端
 
-Windows x64 · 0.2.0
+Windows x64 · 0.3.0
 
 ## 第一次打开
 
@@ -20,6 +20,20 @@ Windows x64 · 0.2.0
 
 监工只读取本机数据，不会控制 Codex 或替你批准命令。「Codex 进度」即使联网也在本地回答。联网后可以手动把任务标题和时间放入聊天草稿，核对后再发送。日记、Codex 原始记录不会自动上传。此版本没有安装 OpenClaw Node，也没有配置微信主动推送。
 
+## 腾讯云专用配对
+
+已经配对的电脑进入「设置 → 奶油小熊 · 腾讯云 Hermes」，点「连接并验证」。无需手动输入密钥。每次打开程序后会恢复上次保存的连接。服务器公钥和专用 SSH 私钥保存在当前用户的 `%LOCALAPPDATA%\CreamBearDesktop\pair`，不会打包或提交。安装包本身不含使用你云端的权限。
+
+打开「允许微信小熊查询 Codex 进度」后，程序将最新状态和事件时间发给自己的 Hermes。只同步关注的会话，未关注时选择当前目录中最近的会话。状态改变后下次检查会发送一次，持续运行时约每分钟刷新。不会自动发送路径、会话 ID、标题、代码、聊天或日记。关闭开关停止后续同步。电脑休眠、断网、退出后，服务器保留最后一条记录，超过 180 秒标为过期。
+
+在已绑定的微信对话中可问「请调用 creambear 的 get_codex_status，告诉我 Codex 最新进度和最后同步时间，过期请注明」。工具只读取快照，不能执行命令。聊天仍使用 Hermes 自己的模型及工具权限，模型调用可能计费。配对不会让微信、桌面端和 Codex 共享对话历史。
+
+专用 SSH 公钥受服务器 restrict 和强制命令限制，仅处理检查、状态快照和聊天请求。Hermes API 只通过服务器回环地址访问，密钥保留在服务器。MCP 使用 Hermes 本地 stdio 模式，不依赖腾讯云公网连接器。不要把配对程序部署为公开的 HTTP 服务。
+
+### 停用与恢复
+
+「移除本机连接」停止该客户端的后续自动同步，服务器授权依旧保留。若要撤销设备，请在 ubuntu 的 ~/.ssh/authorized_keys 仅移除带有 creambear-desktop 和对应公钥的行，并从 ~/.hermes/config.yaml 的 mcp_servers 下仅移除 creambear。若没有其他客户端依赖本次开启的 API，可参照 ~/.hermes/creambear/backup-* 恢复原来的 API_SERVER_* 设置。核对后重启用户级 hermes-gateway，微信可能短暂离线。不要用备份覆盖其后新加入的微信或其他连接配置。
+
 ## 连接 Hermes Agent
 
 在「设置 → 云端聊天」选择 Hermes Agent。桌面端通过 Hermes 内置 API Server 聊天，使用独立的 X-Hermes-Session-Id 维持会话。它不会自动接管微信会话。仅安装 Hermes 或接好微信不代表已启用 API Server。
@@ -33,7 +47,7 @@ Windows x64 · 0.2.0
 
 ### 与 MCP 的区别
 
-腾讯云「自定义 MCP Server」用于让云端 Hermes 调用外部工具。桌面聊天由桌面端主动请求 Hermes API。当前监工为本机只读功能，没有向云端发布 MCP 服务。如果需要微信查询进度，可独立部署经过身份验证的只读 MCP 服务，通过私网提供任务状态和时间。不要将服务器回环地址当作电脑地址。详情见 [Hermes MCP 文档](https://hermesagent.com/docs/user-guide/features/mcp)。
+腾讯云「自定义 MCP Server」用于让云端 Hermes 调用外部工具。专用配对通过 Hermes 的 stdio 工具实现这一能力，无需在腾讯云弹窗中再添加服务。手动配置的其他网关连接只用于聊天。详情见 [Hermes MCP 文档](https://hermesagent.com/docs/user-guide/features/mcp)。
 
 ## 连接自己的 OpenClaw
 
@@ -63,8 +77,9 @@ Windows x64 · 0.2.0
 在安装 .NET 10 SDK 的 Windows x64 环境中构建和测试。
 
 ```powershell
-dotnet publish CreamBear.csproj -c Release --no-self-contained -o dist/win-x64
+dotnet publish CreamBear.csproj -c Release --no-self-contained -o dist/CreamBear-0.3.0
 dotnet run --project tests/Checks.csproj
+python tests/test_cloud.py
 ```
 
 测试使用临时目录和模拟的网关响应。附加 `-- --local` 可只读检查本机 MineAI 会话。运行 `CreamBear.exe --preview` 会在程序目录的上一级生成 preview 文件夹，使用隔离数据捕获五个页面并执行界面自检，随后退出。

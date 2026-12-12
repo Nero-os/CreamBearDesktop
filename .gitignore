@@ -8,3 +8,4 @@ dist/
 *.log
 *.zip
 .env*
+__pycache__/

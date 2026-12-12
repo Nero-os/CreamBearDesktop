@@ -16,6 +16,11 @@ internal sealed class Desktop : Window
     readonly Forms.NotifyIcon tray = new();
     readonly string? preview;
     Profile profile = new();
+    readonly Pairing pair;
+    readonly CancellationTokenSource lifetime = new();
+    DateTimeOffset nextPush;
+    string lastState = "";
+    bool pushing;
     string FileName => Path.Combine(root, "user.dat");
     bool pet, scanning, closed;
     Rect bounds;
@@ -56,9 +61,10 @@ internal sealed class Desktop : Window
             WindowStartupLocation = WindowStartupLocation.Manual;
             Left = -5000; Top = 0;
         }
+        pair = new Pairing(root);
         Loaded += Start;
         Closed += (_,_) => {
-            closed = true; timer.Stop(); sending?.Cancel(); tray.Dispose(); browser.Dispose();
+            closed = true; lifetime.Cancel(); timer.Stop(); sending?.Cancel(); tray.Dispose(); browser.Dispose();
         };
         PreviewKeyDown += (_,e) => { if (pet && e.Key == Key.Escape) TogglePet(); };
         timer.Tick += async (_,_) => await Scan();
@@ -140,7 +146,31 @@ internal sealed class Desktop : Window
     }
 
     void Sync() => Post(new {type="config", profile.Cloud.Url,profile.Cloud.Agent,profile.Cloud.Provider,profile.Cloud.Ssh,profile.Monitor,
-        profile.Notify,profile.Project,profile.Watch});
+        profile.Notify,profile.Project,profile.Watch,profile.ShareProgress,canPair=pair.Available || preview!=null});
+
+    async Task Share(List<Activity> rows)
+    {
+        if (pushing || profile.Cloud.Provider!="paired" || !profile.ShareProgress || closed) return;
+        var row = profile.Watch == "" ? rows.FirstOrDefault() : rows.Find(r=>r.Id==profile.Watch);
+        var now = DateTimeOffset.UtcNow;
+        string state = profile.Monitor ? row?.State ?? "empty" : "paused";
+        if (nextPush>now && state==lastState) return;
+        if (state=="paused" && state==lastState && nextPush==DateTimeOffset.MaxValue) return;
+        pushing=true;
+        lastState=state;
+        try
+        {
+            await pair.Request(Pairing.Snapshot(row,profile.Monitor),lifetime.Token);
+            nextPush=state=="paused" ? DateTimeOffset.MaxValue : now.AddSeconds(55);
+            Post(new {type="shared",text=state=="paused"?"已暂停":$"最近同步 {DateTime.Now:HH:mm:ss}"});
+        }
+        catch
+        {
+            nextPush=now.AddSeconds(45);
+            Post(new {type="shared",text="同步暂不可用，稍后自动重试"});
+        }
+        finally { pushing=false; }
+    }
 
     async Task Scan()
     {
@@ -151,7 +181,8 @@ internal sealed class Desktop : Window
         {
             var pollTime = DateTimeOffset.UtcNow;
             var rows = profile.Monitor ? await Task.Run(() => codex.Read(project)) : [];
-            if (closed || project != profile.Project || !profile.Monitor) rows = [];
+            if (closed || project != profile.Project) return;
+            if (!profile.Monitor) rows = [];
             foreach (var r in rows)
             {
                 bool changed = previous.TryGetValue(r.Id, out var old)
@@ -168,6 +199,7 @@ internal sealed class Desktop : Window
             lastPoll = profile.Monitor ? pollTime : null;
             previous = rows.ToDictionary(r => r.Id);
             Post(new {type="tasks",rows});
+            _ = Share(rows);
         }
         catch { Post(new {type="notice",text="无法读取本地 Codex 记录。"}); }
         finally { scanning = false; }
@@ -189,7 +221,22 @@ internal sealed class Desktop : Window
                     Sync();
                     Post(new {type="init",profile.Journal,profile.History});
                     if (preview != null) { await Preview(); break; }
-                    timer.Start(); await Scan(); break;
+                    timer.Start();
+                    if (Environment.GetCommandLineArgs().Contains("--pair") && pair.Available &&
+                        profile.Cloud.Url=="" && !File.Exists(Path.Combine(root,"pair","activated")))
+                    {
+                        try {
+                            await pair.Request(new {op="probe"},lifetime.Token);
+                            profile.Cloud=new("paired://hermes","hermes-agent","","paired");
+                            profile.ShareProgress=true;
+                            profile.Thread=Guid.NewGuid().ToString("N");
+                            profile.Save(FileName); Sync();
+                            File.WriteAllText(Path.Combine(root,"pair","activated"),"0.3");
+                            Post(new {type="notice",text="已连接腾讯云 Hermes，监工同步已开启"});
+                        }
+                        catch { Post(new {type="notice",text="配对未完成，请打开设置重新验证。"}); }
+                    }
+                    await Scan(); break;
                 case "min": WindowState = WindowState.Minimized; break;
                 case "quit": Close(); break;
                 case "drag": if (Mouse.LeftButton == MouseButtonState.Pressed) DragMove(); break;
@@ -203,7 +250,10 @@ internal sealed class Desktop : Window
                     }
                     break;
                 case "refresh": await Scan(); break;
-                case "watch": profile.Watch = Get("id"); profile.Save(FileName); Sync(); break;
+                case "watch": profile.Watch = Get("id"); profile.Save(FileName); Sync(); nextPush=default; await Scan(); break;
+                case "share":
+                    profile.ShareProgress = Flag("enabled") && profile.Cloud.Provider=="paired";
+                    profile.Save(FileName); Sync(); nextPush=default; await Scan(); break;
                 case "preferences":
                     profile.Notify = Flag("notify"); profile.Monitor = Flag("monitor");
                     profile.Save(FileName); Sync(); await Scan(); break;
@@ -213,11 +263,21 @@ internal sealed class Desktop : Window
                     profile.Thread = Guid.NewGuid().ToString("N");
                     profile.History = "[]"; profile.Save(FileName); Post(new {type="clear"}); break;
                 case "disconnect":
+                    profile.ShareProgress = false;
                     profile.Cloud = new(); profile.Thread = Guid.NewGuid().ToString("N");
                     profile.Save(FileName); Sync(); break;
                 case "identity":
                     var keyPicker = new Microsoft.Win32.OpenFileDialog { Title = "选择本机 SSH 私钥（不会上传）", CheckFileExists = true };
                     if (keyPicker.ShowDialog(this) == true) Post(new {type="identity",path=keyPicker.FileName});
+                    break;
+                case "pair":
+                    if (preview!=null || sending!=null) break;
+                    var verified = await pair.Request(new {op="probe"},lifetime.Token);
+                    if (profile.Cloud.Provider!="paired") profile.Thread=Guid.NewGuid().ToString("N");
+                    profile.Cloud = new("paired://hermes","hermes-agent","","paired");
+                    profile.ShareProgress = Flag("share");
+                    profile.Save(FileName); Sync(); nextPush=default;
+                    Post(new {type="connected",text=verified}); await Scan();
                     break;
                 case "probe":
                 case "connect":
@@ -236,6 +296,7 @@ internal sealed class Desktop : Window
                         if (cfg.Url != profile.Cloud.Url || cfg.Agent != profile.Cloud.Agent ||
                             cfg.Provider != profile.Cloud.Provider || cfg.Ssh != profile.Cloud.Ssh)
                             profile.Thread = Guid.NewGuid().ToString("N");
+                        profile.ShareProgress=false;
                         profile.Cloud = cfg; profile.Save(FileName); Sync();
                         Post(new {type="connected",text=info});
                     }
@@ -246,7 +307,9 @@ internal sealed class Desktop : Window
                     sending = new();
                     try
                     {
-                        var text = await Gateway.Instance.Request(profile.Cloud,profile.Thread,Get("text"),sending.Token);
+                        var text = profile.Cloud.Provider=="paired"
+                            ? await pair.Request(new {op="chat",text=Get("text"),thread=profile.Thread},sending.Token,true)
+                            : await Gateway.Instance.Request(profile.Cloud,profile.Thread,Get("text"),sending.Token);
                         Post(new {type="reply",text});
                     }
                     finally { sending.Dispose(); sending = null; }
