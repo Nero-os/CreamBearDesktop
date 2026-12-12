@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-src 'none'">
+<title>奶油小熊</title><link rel="stylesheet" href="style.css">
+</head><body>
+<main>
+  <aside id="scene">
+    <div class="sky"></div>
+    <div class="brand drag"><i data-icon="paw"></i>奶油小熊<span>CREAM BEAR</span></div>
+    <div id="stars"></div>
+    <div class="sleepMark">z ᶻ ᶻ</div>
+    <div class="character"><img src="bear.png" alt=""><canvas id="model" aria-label="奶油小熊"></canvas></div>
+    <div id="petLabel">双击我回到小屋</div>
+    <div class="bottom">
+      <div class="sig">Cream Bear <span>✦</span></div>
+      <div class="actions">
+        <button id="pat" title="摸摸头"><i data-icon="heart"></i>摸摸头</button>
+        <button id="sleep"><i data-icon="moon"></i><span>打个盹</span></button>
+        <button id="float"><i data-icon="pet"></i>桌宠模式</button>
+      </div>
+    </div>
+    <button id="return" class="tool" title="回到小屋"><i data-icon="expand"></i></button>
+  </aside>
+  <article>
+    <header class="drag">
+      <nav>
+        <button data-tab="chat" class="active"><i data-icon="chat"></i>聊天</button>
+        <button data-tab="tasks"><i data-icon="terminal"></i>监工</button>
+        <button data-tab="diary"><i data-icon="book"></i>日记</button>
+      </nav>
+      <div class="controls">
+        <button data-tab="settings" class="tool" title="设置"><i data-icon="gear"></i></button>
+        <em></em>
+        <button id="min" class="tool" title="最小化"><i data-icon="min"></i></button>
+        <button id="quit" class="tool" title="退出"><i data-icon="x"></i></button>
+      </div>
+    </header>
+    <section id="chat" class="active">
+      <div id="conversation">
+        <div id="day"></div>
+        <div class="message">
+          <img src="avatar.png" class="avatar" alt="">
+          <div class="inner">
+            <div class="sender">奶油小熊 <span id="mode"></span></div>
+            <div class="bubble" id="greeting"></div>
+            <button id="summary" class="summary"></button>
+          </div>
+        </div>
+        <div id="messages" aria-live="polite"></div>
+      </div>
+      <div class="chatBottom">
+        <div class="shortcuts">
+          <button id="link"><i data-icon="cloud"></i><span>连接 OpenClaw</span></button>
+          <button id="jot"><i data-icon="pen"></i>写一篇日记</button>
+          <button id="clear" class="tool" title="新对话"><i data-icon="plus"></i></button>
+        </div>
+        <form id="composer">
+          <textarea id="text" maxlength="12000" placeholder="和奶油小熊说点什么…" rows="2"></textarea>
+          <div class="composerFoot">
+            <div><button type="button" id="emoji" class="tool" title="表情"><i data-icon="smile"></i></button>
+            <button type="button" id="speak" class="tool" title="朗读小熊回复"><i data-icon="audio"></i></button></div>
+            <small>Enter 发送</small><button id="send" title="发送"><i data-icon="send"></i></button>
+          </div>
+          <div id="faces" hidden></div>
+        </form>
+      </div>
+    </section>
+    <section id="tasks" class="panel">
+      <div class="row"><h1>Codex 监工</h1><button class="tool" id="refresh" title="刷新"><i data-icon="refresh"></i></button></div>
+      <div class="project"><i data-icon="folder"></i><span id="project"></span><button id="choose">切换目录</button></div>
+      <div class="row"><b>本地会话</b><button class="small" id="alerts"></button></div>
+      <p id="scanInfo"></p><div id="rows"></div>
+    </section>
+    <section id="diary" class="panel">
+      <div class="row"><h1>小熊日记</h1><small>仅保存在本机</small></div>
+      <form class="card" id="journal">
+        <div class="row"><b id="date"></b><div id="moods"></div></div>
+        <textarea id="note" placeholder="今天有什么值得记住的事？" rows="5" maxlength="8000" required></textarea>
+        <div class="end"><button type="button" class="small" id="abandon" hidden>取消编辑</button>
+          <button class="primary">保存日记</button></div>
+      </form>
+      <div id="entries"></div>
+    </section>
+    <section id="settings" class="panel">
+      <div class="row"><h1>设置</h1><small>Cream Bear · 0.1</small></div>
+      <form id="gateway" class="card">
+        <div class="row"><b>OpenClaw 云端聊天</b><small id="cloudState"></small></div>
+        <label>网关地址<input id="url" placeholder="https://你的私有网关" type="url" required></label>
+        <label>智能体 ID<input id="agent" value="default" required maxlength="64"></label>
+        <label>网关令牌<input id="token" type="password" required autocomplete="off" placeholder="仅在本机加密保存"></label>
+        <p>请使用私有网络或本机隧道。网关需开启 chatCompletions，令牌具有网关操作权限。桌面聊天使用独立会话。</p>
+        <div id="result" role="status"></div>
+        <div class="end"><button type="button" id="disconnect" class="small">断开并移除令牌</button><button class="primary" id="connect">检测并保存</button></div>
+      </form>
+      <div class="card">
+        <label class="row">只读查看本机 Codex 任务<input type="checkbox" id="monitor"></label>
+        <label class="row">任务结束或中断时通知我<input type="checkbox" id="notify"></label>
+        <p>每 12 秒检查一次所选目录的会话。任务记录和日记不会自动上传。</p>
+      </div>
+    </section>
+    <div id="toast" role="status"></div>
+    <dialog><b id="question"></b><div class="end"><button class="small" id="no">取消</button><button class="primary" id="yes">确定</button></div></dialog>
+  </article>
+</main>
+<script src="vendor/live2dcubismcore.js"></script><script src="bear.js"></script><script src="app.js"></script>
+</body></html>

@@ -1,0 +1,294 @@
+using System.Windows.Media;
+using System.Windows.Input;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Wpf;
+using System.Net.Http;
+
+namespace CreamBear;
+
+internal sealed class Desktop : Window
+{
+    readonly WebView2CompositionControl browser = new() { DefaultBackgroundColor = System.Drawing.Color.Transparent };
+    readonly string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CreamBearDesktop");
+    readonly CodexWatch codex = new(Environment.GetEnvironmentVariable("CODEX_HOME") ??
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex"));
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(12) };
+    readonly Forms.NotifyIcon tray = new();
+    readonly string? preview;
+    Profile profile = new();
+    string FileName => Path.Combine(root, "user.dat");
+    bool pet, scanning, closed;
+    Rect bounds;
+    Point? petPosition;
+    CancellationTokenSource? sending;
+    Dictionary<string,Activity> previous = new();
+    DateTimeOffset? lastPoll;
+    const string Origin = "https://creambear.local/";
+    CoreWebView2 Core => browser.CoreWebView2;
+
+    [STAThread]
+    static void Main(string[] args)
+    {
+        var preview = args.Contains("--preview") ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"..","preview")) : null;
+        using var mutex = new Mutex(true, @"Local\CreamBearDesktop.Main", out var first);
+        if (!first && preview == null) { MessageBox.Show("奶油小熊已在运行，请从任务栏或托盘打开。"); return; }
+        var app = new Application();
+        app.Run(new Desktop(preview));
+    }
+
+    Desktop(string? preview)
+    {
+        this.preview = preview;
+        Title = "奶油小熊";
+        WindowStyle = WindowStyle.None;
+        AllowsTransparency = true;
+        ResizeMode = ResizeMode.NoResize;
+        Background = Brushes.Transparent;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Width = Math.Min(1110, SystemParameters.WorkArea.Width - 24);
+        Height = Math.Min(730, SystemParameters.WorkArea.Height - 24);
+        Content = browser;
+        if (preview != null)
+        {
+            root = preview;
+            ShowInTaskbar = false;
+            ShowActivated = false;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = -5000; Top = 0;
+        }
+        Loaded += Start;
+        Closed += (_,_) => {
+            closed = true; timer.Stop(); sending?.Cancel(); tray.Dispose(); browser.Dispose();
+        };
+        PreviewKeyDown += (_,e) => { if (pet && e.Key == Key.Escape) TogglePet(); };
+        timer.Tick += async (_,_) => await Scan();
+    }
+
+    async void Start(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(root);
+            if (preview == null)
+            {
+                profile = Profile.Load(FileName);
+                tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+                tray.Text = "奶油小熊";
+                tray.ContextMenuStrip = new Forms.ContextMenuStrip();
+                tray.ContextMenuStrip.Items.Add("打开奶油小熊",null,(_,_) => Restore());
+                tray.ContextMenuStrip.Items.Add("切换桌宠",null,(_,_) => TogglePet());
+                tray.ContextMenuStrip.Items.Add("退出",null,(_,_) => Close());
+                tray.DoubleClick += (_,_) => Restore();
+                tray.BalloonTipClicked += (_,_) => { Restore(); Post(new {type="navigate", tab="tasks"}); };
+                tray.Visible = true;
+            }
+            var env = await CoreWebView2Environment.CreateAsync(null,Path.Combine(root,"WebView"));
+            await browser.EnsureCoreWebView2Async(env);
+            Core.Settings.AreDefaultContextMenusEnabled = false;
+            Core.Settings.AreDevToolsEnabled = false;
+            Core.Settings.IsZoomControlEnabled = false;
+            Core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            Core.Settings.IsPasswordAutosaveEnabled = false;
+            Core.Settings.IsGeneralAutofillEnabled = false;
+            Core.Settings.IsStatusBarEnabled = false;
+            Core.NavigationStarting += (_, ev) => ev.Cancel = ev.Uri != Origin + "index.html";
+            Core.NewWindowRequested += (_, ev) => ev.Handled = true;
+            Core.PermissionRequested += (_, ev) => ev.State = CoreWebView2PermissionState.Deny;
+            Core.SetVirtualHostNameToFolderMapping("creambear.local",Path.Combine(AppContext.BaseDirectory,"web"),
+                CoreWebView2HostResourceAccessKind.Deny);
+            Core.WebMessageReceived += Receive;
+            Core.Navigate(Origin + "index.html");
+        }
+        catch (Exception ex)
+        {
+            if (preview == null) MessageBox.Show("奶油小熊启动失败，请检查本机数据及 WebView2 运行时。\n" + ex.Message);
+            else File.WriteAllText(Path.Combine(root,"error.log"),ex.ToString());
+            Close();
+        }
+    }
+
+    void Post(object value)
+    {
+        if (!closed && browser.CoreWebView2 != null)
+            Core.PostWebMessageAsJson(JsonSerializer.Serialize(value,JsonSerializerOptions.Web));
+    }
+
+    void Restore()
+    {
+        if (pet) TogglePet();
+        WindowState = WindowState.Normal; Show(); Activate();
+    }
+
+    void TogglePet()
+    {
+        WindowState = WindowState.Normal;
+        if (!pet)
+        {
+            bounds = new Rect(Left,Top,Width,Height);
+            Width = 245; Height = 368;
+            Left = preview != null ? -5000 : petPosition?.X ?? SystemParameters.WorkArea.Right - Width - 28;
+            Top = petPosition?.Y ?? SystemParameters.WorkArea.Bottom - Height - 10;
+        }
+        else
+        {
+            petPosition = new(Left,Top);
+            Left = bounds.X; Top = bounds.Y; Width = bounds.Width; Height = bounds.Height;
+        }
+        pet = !pet;
+        Topmost = pet;
+        Post(new {type="pet", pet});
+    }
+
+    void Sync() => Post(new {type="config", profile.Cloud.Url,profile.Cloud.Agent,profile.Monitor,
+        profile.Notify,profile.Project,profile.Watch});
+
+    async Task Scan()
+    {
+        if (scanning || closed || preview != null) return;
+        var project = profile.Project;
+        scanning = true;
+        try
+        {
+            var pollTime = DateTimeOffset.UtcNow;
+            var rows = profile.Monitor ? await Task.Run(() => codex.Read(project)) : [];
+            if (closed || project != profile.Project || !profile.Monitor) rows = [];
+            foreach (var r in rows)
+            {
+                bool changed = previous.TryGetValue(r.Id, out var old)
+                    ? old.State != r.State || old.Transition != r.Transition
+                    : lastPoll != null && r.Transition >= lastPoll;
+                if (profile.Notify && changed && (profile.Watch == "" || profile.Watch == r.Id) &&
+                    r.State is "complete" or "stopped")
+                {
+                    var note = r.State == "complete" ? "这一轮已结束" : "这一轮已中断";
+                    tray.ShowBalloonTip(5000,"奶油小熊 · Codex",r.Title + " · " + note,Forms.ToolTipIcon.Info);
+                    Post(new {type="alert", text=note});
+                }
+            }
+            lastPoll = profile.Monitor ? pollTime : null;
+            previous = rows.ToDictionary(r => r.Id);
+            Post(new {type="tasks",rows});
+        }
+        catch { Post(new {type="notice",text="无法读取本地 Codex 记录。"}); }
+        finally { scanning = false; }
+    }
+
+    async void Receive(object? sender, CoreWebView2WebMessageReceivedEventArgs ev)
+    {
+        if (ev.Source != Origin + "index.html") return;
+        using var doc = JsonDocument.Parse(ev.WebMessageAsJson);
+        var msg = doc.RootElement;
+        string Get(string k) => msg.TryGetProperty(k,out var v) ? v.GetString() ?? "" : "";
+        bool Flag(string k) => msg.GetProperty(k).GetBoolean();
+        string action = Get("type");
+        try
+        {
+            switch (action)
+            {
+                case "ready":
+                    Sync();
+                    Post(new {type="init",profile.Journal,profile.History});
+                    if (preview != null) { await Preview(); break; }
+                    timer.Start(); await Scan(); break;
+                case "min": WindowState = WindowState.Minimized; break;
+                case "quit": Close(); break;
+                case "drag": if (Mouse.LeftButton == MouseButtonState.Pressed) DragMove(); break;
+                case "pet": TogglePet(); break;
+                case "choose":
+                    var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "选择 Codex 项目目录" };
+                    if (dialog.ShowDialog(this) == true)
+                    {
+                        profile.Project = dialog.FolderName;
+                        profile.Watch = ""; previous.Clear(); lastPoll = null; profile.Save(FileName); Sync(); await Scan();
+                    }
+                    break;
+                case "refresh": await Scan(); break;
+                case "watch": profile.Watch = Get("id"); profile.Save(FileName); Sync(); break;
+                case "preferences":
+                    profile.Notify = Flag("notify"); profile.Monitor = Flag("monitor");
+                    profile.Save(FileName); Sync(); await Scan(); break;
+                case "save":
+                    profile.Journal = Get("journal"); profile.History = Get("history"); profile.Save(FileName); break;
+                case "clear":
+                    profile.Thread = Guid.NewGuid().ToString("N");
+                    profile.History = "[]"; profile.Save(FileName); Post(new {type="clear"}); break;
+                case "disconnect":
+                    profile.Cloud = new(); profile.Thread = Guid.NewGuid().ToString("N");
+                    profile.Save(FileName); Sync(); break;
+                case "connect":
+                    var cfg = Connection.Validate(Get("url"),Get("agent"),Get("token"));
+                    using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
+                    {
+                        var info = await Gateway.Instance.Request(cfg,"",null,cts.Token);
+                        if (cfg.Url != profile.Cloud.Url || cfg.Agent != profile.Cloud.Agent)
+                            profile.Thread = Guid.NewGuid().ToString("N");
+                        profile.Cloud = cfg; profile.Save(FileName); Sync();
+                        Post(new {type="connected",text=info});
+                    }
+                    break;
+                case "cancel": sending?.Cancel(); break;
+                case "chat":
+                    if (sending != null) return;
+                    sending = new();
+                    try
+                    {
+                        var text = await Gateway.Instance.Request(profile.Cloud,profile.Thread,Get("text"),sending.Token);
+                        Post(new {type="reply",text});
+                    }
+                    finally { sending.Dispose(); sending = null; }
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            var reason = ex switch {
+                InvalidDataException => ex.Message,
+                OperationCanceledException => "已取消或等待超时，远端任务可能仍在运行。",
+                HttpRequestException => "无法连接网关，请检查地址、证书和网络。",
+                JsonException => "返回内容不是预期的 JSON，请检查接口路径。",
+                _ => "操作失败，请检查本地文件权限或设置。"
+            };
+            Post(new {type="error",action,text=reason});
+        }
+    }
+
+    async Task Preview()
+    {
+        await Task.Delay(2400);
+        var log = Path.Combine(root,"status.log");
+        File.WriteAllText(log,await Core.ExecuteScriptAsync("document.body.dataset.model || 'missing'"));
+        foreach (string name in new[]{"chat","tasks","diary","settings","pet"})
+        {
+            if (name == "pet") TogglePet();
+            else Post(new {type="navigate",tab=name});
+            await Task.Delay(500);
+            using var stream = File.Create(Path.Combine(root,name+".png"));
+            await Core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+        }
+        TogglePet();
+        await Task.Delay(250);
+        var check = await Core.ExecuteScriptAsync("""
+            (()=>{
+              const el = s=>document.querySelector(s);
+              el('[data-tab=chat]').click();
+              el('#text').value='Codex 进度';el('#composer').requestSubmit();
+              let chat=el('#messages').children.length===2;
+              el('#sleep').click();
+              const sleep=document.body.classList.contains('sleeping');
+              el('#pat').click();
+              el('#jot').click();el('#note').value='test';el('#journal').requestSubmit();
+              const diary=el('.entry').innerText.includes('test');
+              el('.entry button').click();el('#note').value='edited';el('#journal').requestSubmit();
+              const edit=el('.entry').innerText.includes('edited');
+              el('.entry button:last-child').click();el('#yes').click();
+              const remove=!el('.entry');
+              el('[data-tab=tasks]').click();
+              return {chat,sleep,diary,edit,remove,petReturn:!document.body.classList.contains('pet'),
+                tasks:el('#tasks').classList.contains('active')};
+            })()
+            """);
+        await Task.Delay(300);
+        File.AppendAllText(log,"\n"+check+"\nprofile saved: "+File.Exists(FileName));
+        Close();
+    }
+}

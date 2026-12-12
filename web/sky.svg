@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 760" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <linearGradient id="night" x2=".26" y2=".95"><stop stop-color="#655bb2"/><stop offset=".34" stop-color="#9389da"/><stop offset=".64" stop-color="#f2bbd2"/><stop offset=".82" stop-color="#ffd8b7"/><stop offset="1" stop-color="#b788c5"/></linearGradient>
+ <linearGradient id="w" x2="0" y2="1"><stop stop-color="#fff6df"/><stop offset="1" stop-color="#ffd188"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#ffd6b6" stop-opacity=".44"/><stop offset="1" stop-color="#ffcbc2" stop-opacity="0"/></radialGradient>
+ <path id="star" d="M0-10Q1 -1 7 0Q1 1 0 10Q-1 1 -7 0Q-1 -1 0-10" fill="#ffecb6"/>
+ <linearGradient id="tail"><stop stop-color="white" stop-opacity="0"/><stop offset="1" stop-color="white"/></linearGradient>
+</defs>
+<path fill="url(#night)" d="M0 0h500v760H0z"/>
+<circle cx="403" cy="125" r="146" fill="url(#glow)"/>
+<g fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="1">
+ <ellipse cx="245" cy="353" rx="336" ry="155" transform="rotate(-34 245 353)"/>
+ <ellipse cx="245" cy="353" rx="353" ry="168" transform="rotate(-34 245 353)"/>
+ <path d="M383 0v84M444 0v170M60 0v145" stroke-dasharray="3 4"/>
+</g>
+<path d="M390 79a36 36 0 1 0 33 57 41 41 0 1 1-33-57" fill="url(#w)"/>
+<use href="#star" transform="translate(396,113) scale(1.55)"/>
+<use href="#star" transform="translate(444,177) scale(1.5)"/>
+<use href="#star" transform="translate(60,147) scale(1.28)"/>
+<use href="#star" transform="translate(101,249) scale(1.4)"/>
+<use href="#star" transform="translate(420,290) scale(1.8)"/>
+<use href="#star" transform="translate(315,66) scale(.9)"/>
+<use href="#star" transform="translate(154,107) scale(.7)"/>
+<g fill="url(#tail)"><path d="M0 0h125v2z" transform="translate(250 53) rotate(150)"/><path d="M0 0h103v1.5z" transform="translate(503 198) rotate(150)"/></g>
+<path fill="#ffeadc" opacity=".54" d="M0 355q28-28 62 4q10-8 23-4q28-48 70-10q24-10 47 30h-202zM500 317q-23-13-38 16q-31-3-38 17h76z"/>
+<path fill="#ffeddb" d="M0 433q35-24 67 5q42-29 65 15l29 27H0zM500 421q-40-6-58 29q-17-8-29 11q-52-21-73 34h160z"/>
+<path fill="#b697cf" d="M0 540q70-53 160-37q140 47 239 33q36-38 101-56v280H0z"/>
+<path fill="#8569aa" d="M0 506q68 7 140 48q186 73 360-12v218H0z"/>
+</svg>

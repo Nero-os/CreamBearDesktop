@@ -1,0 +1,10 @@
+bin/
+obj/
+.dotnet/
+.packages/
+.vs/
+dist/
+*.user
+*.log
+*.zip
+.env*
