@@ -8,9 +8,24 @@
 <main>
   <aside id="scene">
     <div class="sky"></div>
+    <div class="daylight" aria-hidden="true"><div class="sun"></div><div class="cloudlet"></div></div>
     <div class="brand drag"><i data-icon="paw"></i>奶油小熊<span>CREAM BEAR</span></div>
     <div id="stars"></div>
+    <div id="weather" aria-hidden="true"></div>
+    <button id="lifeBadge" title="小熊的动作与心情" aria-expanded="false">
+      <i data-icon="smile"></i><span id="lifeText">发呆中</span><i data-icon="arrow"></i>
+    </button>
+    <div id="lifeMenu" hidden>
+      <div class="miniTitle">和小熊玩一会儿</div>
+      <button data-act="stretch">伸懒腰</button><button data-act="look">四处张望</button>
+      <button data-act="yawn">打哈欠</button><button data-act="dream">发呆</button>
+      <button data-act="smile">开心</button><button data-act="puzzled">疑惑</button>
+      <button data-act="sad">委屈</button><button data-act="proud">得意</button>
+      <button id="petSleep">打个盹</button><button id="walkNow">去散步</button>
+      <button id="perch">趴在桌边</button><button id="lifeSetup">习惯设置</button>
+    </div>
     <div class="sleepMark">z ᶻ ᶻ</div>
+    <div class="thoughtDots" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="character"><img src="bear.png" alt=""><canvas id="model" aria-label="奶油小熊"></canvas></div>
     <div id="petLabel">双击我回到小屋</div>
     <div class="bottom">
@@ -108,7 +123,17 @@
       <div id="entries"></div>
     </section>
     <section id="settings" class="panel">
-      <div class="row"><h1>设置</h1><small>Cream Bear · 0.5.0</small></div>
+      <div class="row"><h1>设置</h1><small>Cream Bear · 0.6.0</small></div>
+      <div class="card" id="habitSettings">
+        <div class="row"><b>小熊的生活习惯</b><button class="small" id="tryPet">进入桌宠</button></div>
+        <label class="row">闲下来时自己找点事做<input type="checkbox" id="idleOn"></label>
+        <label class="row">沿桌面底边自动散步<input type="checkbox" id="roamOn"></label>
+        <label class="row">转头看向小熊窗口内的鼠标<input type="checkbox" id="gazeOn"></label>
+        <label class="row">按本地时间午休和睡觉<input type="checkbox" id="routineOn"></label>
+        <p>午休 12:30–13:00，夜间 23:30–07:00。空闲两分钟才会睡着。手动叫醒后 30 分钟内不会自动入睡。</p>
+        <label class="row">窗外景色<select id="weatherMode"><option value="clear">晴空</option><option value="rain">细雨</option><option value="snow">飘雪</option></select></label>
+        <p>点击小熊的状态标签可以指定动作。桌宠模式下右键也能打开菜单，拖到边缘可停靠，双击或按 Esc 回到小屋。</p>
+      </div>
       <div class="card" id="reportSettings">
         <div class="row"><b>监工提醒与日报</b><button class="small" id="backBoard">查看看板</button></div>
         <label class="row">只读查看本机 Codex 任务<input type="checkbox" id="monitor"></label>
@@ -168,5 +193,5 @@
     </dialog>
   </article>
 </main>
-<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="memory.js"></script>
+<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="memory.js"></script>
 </body></html>

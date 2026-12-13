@@ -97,6 +97,11 @@ internal sealed class Profile
     public bool WeixinAlerts { get; set; }
     public bool DailyBrief { get; set; }
     public string LastBriefDay { get; set; } = "";
+    public bool PetIdle { get; set; } = true;
+    public bool PetGaze { get; set; } = true;
+    public bool PetRoutine { get; set; } = true;
+    public bool PetRoam { get; set; } = true;
+    public string Weather { get; set; } = "clear";
     public List<MemoryNote> Memories { get; set; } = [];
 
     public void Save(string path)

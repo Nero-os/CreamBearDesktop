@@ -29,6 +29,7 @@ async function check() {
   });
   vm.runInContext('Math.random=()=>0.4',env);
   vm.runInContext(read('neck.js').toString(),env);
+  vm.runInContext(read('poses.js').toString(),env);
   vm.runInContext(read('bear.js').toString(),env);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(body.dataset.model,'live');
@@ -51,7 +52,7 @@ async function check() {
       for(let k=0;k<tri.length;k+=3)
         assert.ok(area(collar,k)*area(original,k)>0,'collar triangle folded or invalid');
       for(let k=0;k<raw.length;k+=2) {
-        if(original[k+1]<0.25) assert.equal(collar[k+1],raw[k+1]);
+        if(!env.window.bearSignals.walking && original[k+1]<0.25) assert.equal(collar[k+1],raw[k+1]);
         corrected=Math.max(corrected,Math.abs(collar[k+1]-raw[k+1]));
       }
     }
@@ -79,6 +80,30 @@ async function check() {
   }
   act('wake'); advance(60);
   assert.ok(value('ParamEyeLOpen')>0.9);
+  for(const name of ['look','stretch','yawn','puzzled','smile','sad','proud','shy','surprised','think','dream','shake']){
+    act(name); advance(90);
+    if(name==='yawn')assert.ok(value('ParamO')>.6);
+    if(name==='puzzled')assert.ok(value('ParamAngleZ')>6);
+    advance(110);
+  }
+  const signals=env.window.bearSignals;
+  signals.perched=true; signals.x=1;signals.y=1; signals.busy=true;
+  advance(120);assert.ok(value('ParamBodyLean')>1);
+  signals.held=true;act('puzzled');advance(180);
+  Object.assign(signals,{perched:false,held:false,busy:false,x:0,y:0});
+  signals.walking=true;
+  for(const dir of [-1,1]){
+    signals.dir=dir;
+    let lift=0;
+    for(let k=0;k<120;k++){
+      signals.step=k/24;advance(1);
+      const raw=d.vertexPositions[bodyId];
+      for(let j=1;j<raw.length;j+=2)
+        if(original[j]<-.5)lift=Math.max(lift,collar[j]-raw[j]);
+    }
+    assert.ok(lift*model.canvasinfo.PixelsPerUnit>30,'feet did not lift');
+  }
+  console.log('PASS expressive poses and alternating gait without triangle inversion');
   console.log('PASS collar geometry, interrupted nod, doze, wake and 60/120/144 Hz timing');
 }
 setImmediate(()=>check().catch(e=>{console.error(e);process.exitCode=1}));

@@ -67,8 +67,10 @@ document.querySelectorAll('.drag').forEach(el=>el.onmousedown=e=>{
 });
 for(const key of ['min','quit','choose','refresh']) $('#'+key).onclick=()=>send(key);
 $('#float').onclick=$('#return').onclick=()=>send('pet');
-function motion(name){
+function motion(name,automatic=false){
+  const waking=sleeping && name!=='sleep';
   sleeping=name==='sleep';window.bear(name);$('#sleep span').textContent=sleeping?'叫醒我':'打个盹';
+  life.changed(name,automatic,waking);
 }
 function pat(){
   motion('nod');
@@ -77,9 +79,6 @@ function pat(){
 }
 $('#pat').onclick=pat;
 $('#sleep').onclick=()=>motion(sleeping?'wake':'sleep');
-$('#model').onmousedown=e=>{if(pet && e.button===0)send('drag')};
-$('#model').ondblclick=()=>{if(pet)send('pet')};
-$('#model').onclick=()=>{if(!pet)pat()};
 $('#summary').onclick=()=>go('tasks');
 $('#link').onclick=()=>go('settings');
 $('#jot').onclick=()=>{go('diary');$('#note').focus()};
@@ -110,7 +109,7 @@ function drawChat(){
 function line(text,me=false,source='本机助手'){
   history.push({text,me,source,time:now()});history=history.slice(-160);drawChat();save();
   if(!me){
-    motion('talk');
+    if(!sleeping)motion('talk');
     if(reading){
       speechSynthesis.cancel();
       const speech=new SpeechSynthesisUtterance(text);speech.lang='zh-CN';
@@ -121,6 +120,7 @@ function line(text,me=false,source='本机助手'){
   }
 }
 function busy(value){
+  life.busy(value);
   pending=value;$('#send').innerHTML=icon(value?'x':'send');$('#send').title=value?'停止等待':'发送';
   for(const id of ['clear','connect','disconnect','probe','pairNow']) $('#'+id).disabled=value;
   drawChat();
@@ -256,6 +256,7 @@ function config(data){
   }
   if(cfg.project!==data.project || !data.monitor)tasks=[];
   cfg=data;
+  life.config();
   configureReports();
   memories.configure();
   $('#mode').textContent=cfg.url?(cfg.provider==='openclaw'?'OpenClaw':'Hermes'):'本地模式';$('#mode').classList.toggle('online',!!cfg.url);
@@ -271,14 +272,17 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
     case 'init':journal=JSON.parse(d.journal);history=JSON.parse(d.history);memories.init(d.memories);drawDiary();drawChat();break;
     case 'memory':memories.receive(d);break;
     case 'config':config(d);break;
-    case 'tasks':tasks=d.rows;drawTasks();break;
-    case 'pet':pet=d.pet;document.body.classList.toggle('pet',pet);if(!pet)bottom();break;
+    case 'tasks':tasks=d.rows;drawTasks();life.tasks();break;
+    case 'pet':pet=d.pet;document.body.classList.toggle('pet',pet);life.mode();if(!pet)bottom();break;
+    case 'walk':life.walk(d);break;
+    case 'perch':life.perch(d.perched);break;
+    case 'dropped':life.drop();break;
     case 'navigate':go(d.tab);break;
     case 'clear':history=[];drawChat();break;
     case 'alert':
       $('#petLabel').textContent=d.text;$('#petLabel').classList.add('show');clearTimeout(petTimeout);
       petTimeout=setTimeout(()=>{$('#petLabel').classList.remove('show');$('#petLabel').textContent='双击我回到小屋'},4500);
-      toast(d.text);motion('nod');break;
+      toast(d.text);break;
     case 'identity':showKey(d.path);break;
     case 'probed':checkingCloud(false);$('#result').textContent=d.text;break;
     case 'shared':if(cfg.shareProgress)$('#syncState').textContent=d.text;break;

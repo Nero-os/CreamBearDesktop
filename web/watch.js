@@ -159,7 +159,7 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
 $('#taskSearch').oninput=$('#taskFilter').onchange=()=>{visible=20;drawTasks()};
 $('#reportDate').onchange=()=>{dayIsToday=false;drawTasks()};
 $('#today').onclick=()=>{dayIsToday=true;drawTasks()};
-$('#reportSetup').onclick=()=>{go('settings');$('#settings').scrollTop=0};
+$('#reportSetup').onclick=()=>{go('settings');$('#reportSettings').scrollIntoView({block:'start'})};
 $('#backBoard').onclick=()=>{go('tasks');$('[data-view=board]').click()};
 function configureReports(){
   const paired=cfg.provider==='paired';

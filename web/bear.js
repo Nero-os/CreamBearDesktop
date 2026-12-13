@@ -2,6 +2,8 @@
 (() => {
   const canvas = document.querySelector('#model');
   let action = '', start = 0, sleep = false, starting = false;
+  const signals={};
+  window.bearSignals=signals;
   window.bear = (name) => {
     sleep = name === 'sleep';
     if (!sleep && name!=='wake') {
@@ -47,9 +49,11 @@
     const texture = new Image();
     texture.src=base+'.4096/texture_00.png';
     const names=['idle','blink','nod','talk','shake'];
-    const [bytes, motions] = await Promise.all([
+    const faces=['smile','shy','sad','surprised','angry'];
+    const [bytes, motions,expressions] = await Promise.all([
       fetch(base+'.moc3').then(r=>r.arrayBuffer()),
       Promise.all(names.map(k=>fetch(base+'.'+k+'.motion3.json').then(r=>r.json()))),
+      Promise.all(faces.map(k=>fetch(base+'.'+k+'.exp3.json').then(r=>r.json()))),
       texture.decode()
     ]);
     const moc=core.Moc.fromArrayBuffer(bytes), model=core.Model.fromMoc(moc);
@@ -57,6 +61,8 @@
     model.update();
     const neck=bindCreamBearNeck(draw,model.canvasinfo);
     const index=Object.fromEntries(p.ids.map((id,i)=>[id,i]));
+    const stride=makeStride(draw,neck.body,model.canvasinfo);
+    const actor=createPerformance(p,index,Object.fromEntries(faces.map((k,i)=>[k,expressions[i]])));
     const clips=Object.fromEntries(names.map((k,i)=>[k,motions[i]]));
     function apply(clip,t,weight=1) {
       for(const c of clip.Curves){
@@ -134,11 +140,12 @@
       const a=clips[action];
       if(a && since<a.Meta.Duration) {
         apply(a,since,Math.min(1,since*6,(a.Meta.Duration-since)*5));
-        // Rapid pats can interrupt a deep nod. Ease out of the last pose.
-        if(since<0.16) {
-          const f=since/0.16;
-          for(let i=0;i<p.values.length;i++) blend(i,startPose[i],1-f*f*(3-2*f));
-        }
+      }
+      Object.assign(actor.target,signals);
+      actor.pose(t,dt,action,since);
+      if(since<0.16 && action) {
+        const f=since/0.16;
+        for(let i=0;i<p.values.length;i++) blend(i,startPose[i],1-f*f*(3-2*f));
       }
       previous.set(p.values);
       if(t>=blink){
@@ -158,7 +165,9 @@
         const i=m.i;
         if(draw.opacities[i]<=0) continue;
         gl.bindBuffer(gl.ARRAY_BUFFER,m.xy);
-        gl.bufferSubData(gl.ARRAY_BUFFER,0,i===neck.body?neck.positions():draw.vertexPositions[i]);
+        const xy=i===neck.body?neck.positions():draw.vertexPositions[i];
+        if(i===neck.body)actor.feet(stride,xy);
+        gl.bufferSubData(gl.ARRAY_BUFFER,0,xy);
         gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
         gl.bindBuffer(gl.ARRAY_BUFFER,m.uv);gl.vertexAttribPointer(uv,2,gl.FLOAT,false,0,0);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.tri);gl.uniform1f(opacity,draw.opacities[i]);

@@ -89,7 +89,7 @@ dialog .end{margin-top:19px}dialog::backdrop{background:#27184853}
 #toast{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;pointer-events:none;background:#493963;color:#fff;opacity:0;transition:.18s;padding:10px 17px;max-width:90%;width:max-content;font-size:13px}
 #toast.show{opacity:1}.heart{position:absolute;pointer-events:none;font-size:32px;color:#ff90a9;text-shadow:0 0 4px white;animation:pop 1.3s forwards}
 @keyframes pop{to{transform:translate(12px,-95px) rotate(19deg);opacity:0}}
-.pet main{background:none;display:block;border:0}.pet aside{height:100%}.pet aside>*:not(.character,#return,#petLabel,.sleepMark),.pet article{display:none}
+.pet main{background:none;display:block;border:0}.pet aside{height:100%}.pet aside>*:not(.character,#return,#petLabel,.sleepMark,.thoughtDots,#lifeMenu,#lifeBadge,.feeling,.heart),.pet article{display:none}
 .pet .character{inset:10% 0 0;height:90%;cursor:move;filter:drop-shadow(0 3px 3px #39296040)}
 .pet .character img{width:100%;left:0}.pet #return{display:flex;position:absolute;top:36px;right:20px;background:#fff;opacity:0}
 .pet aside:hover #return,.pet aside:hover #petLabel,.pet #petLabel.show{opacity:1}
@@ -145,6 +145,65 @@ dialog .end{margin-top:19px}dialog::backdrop{background:#27184853}
 .dailyGroup .measure{font-size:13px;color:#75698c;margin:5px 0}
 .dailyGroup .excerpt{background:#f7f3ff;border-radius:9px;padding:9px 12px;margin-top:9px}
 @media(max-width:900px){#stats button{padding:8px}#stats{gap:4px}#views button{padding:5px 10px}}
+.daylight,#weather{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.daylight{background:linear-gradient(160deg,#627bbe,#92c8ef 38%,#ffe9d5 75%);opacity:0;transition:opacity 2s}
+[data-sky=day] .daylight,[data-sky=dawn] .daylight{opacity:1}
+[data-sky=dawn] .daylight{background:linear-gradient(160deg,#8271b6,#efabac 37%,#ffdaaa 64%)}
+[data-sky=night] .sky{filter:brightness(.7) hue-rotate(-10deg)}
+.sun{position:absolute;width:70px;height:70px;border-radius:50%;right:13%;top:13%;background:linear-gradient(#fffbe3,#ffdb9a);box-shadow:0 0 36px #fff0c4aa,0 0 0 14px #ffedbe29,0 0 0 32px #ffe5b415}
+.cloudlet{position:absolute;top:25%;left:-9%;width:180px;height:42px;border-radius:60px;background:#fff7ee;opacity:.52;
+  box-shadow:36px -24px 0 -5px #fff7ee,84px -6px 0 -5px #fff7ee,365px 110px 0 12px #fff7ee,420px 78px 0 2px #fff7ee;
+  animation:drift 22s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translateX(38px)}}
+[data-sky=day] #stars,[data-sky=dawn] #stars{opacity:.38}
+.sleeping .daylight{opacity:0}
+.sleeping .sky{filter:brightness(.58) hue-rotate(-12deg)}
+#weather{background:transparent}
+[data-weather=rain] #weather{background:#4f5a903d}
+#weather span{position:absolute;top:-6%;width:4px;height:4px;border-radius:50%;background:white;animation:snow 10s linear infinite}
+[data-weather=rain] #weather span{width:1px;height:19px;animation-name:rain}
+@keyframes rain{from{transform:rotate(12deg)}to{transform:translate(-130px,115vh) rotate(12deg)}}
+@keyframes snow{0%{transform:translate(0,0)}30%{transform:translate(24px,35vh)}65%{transform:translate(-8px,72vh)}100%{transform:translate(32px,110vh)}}
+#lifeBadge{position:absolute;right:22px;top:19px;z-index:4;border:1px solid #ffffff69;border-radius:22px;
+  padding:6px 10px 6px 12px;color:white;background:#493c8052;backdrop-filter:blur(10px);font-size:12px}
+#lifeBadge svg{width:16px;height:16px}#lifeBadge i:last-child{transform:rotate(90deg)}
+#lifeBadge i:last-child svg{width:13px}
+#lifeBadge:hover,#lifeBadge[aria-expanded=true]{background:#514483a8}
+#lifeMenu{position:absolute;z-index:5;right:22px;top:62px;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:10px;
+  width:204px;border-radius:19px;background:#fffcfff7;box-shadow:0 8px 30px #281d5733;border:1px solid white}
+.miniTitle{grid-column:span 2;font-size:12px;letter-spacing:1px;text-align:center;padding:4px 0 6px;color:#9274bc}
+#lifeMenu button{padding:8px 4px;border-radius:10px;color:#5f5079;font-size:13px}
+#lifeMenu button:hover{background:#eee7fc;color:#784ccc}
+body:not(.pet) :is(#perch,#walkNow,#petSleep){display:none}
+body:not(.pet) #lifeSetup{grid-column:span 2;background:#f0ebfc}
+#habitSettings{background:linear-gradient(120deg,#faf7ff,#fff)}
+#weatherMode{width:120px;margin:0}
+.feeling{position:absolute;top:24%;right:11%;z-index:3;font:bold 36px Georgia;color:#fff0af;pointer-events:none;
+  -webkit-text-stroke:1px #9262b5;text-shadow:0 3px 8px #52326a4f;animation:feeling 2s forwards}
+@keyframes feeling{0%{transform:scale(.3);opacity:0}20%{transform:translateY(-7px) rotate(9deg) scale(1.17);opacity:1}80%{opacity:1}100%{transform:translateY(-24px);opacity:0}}
+.pet .feeling{font-size:24px;right:17%;top:18%}
+.pet #lifeBadge{top:3px;left:50%;right:auto;transform:translateX(-50%);white-space:nowrap;background:#fff;
+  color:#7451c6;opacity:0;box-shadow:0 1px 5px #4e45881f;padding:4px 9px}
+.pet #lifeBadge:active{transform:translateX(-50%)}
+.pet aside:hover #lifeBadge,.pet #lifeBadge[aria-expanded=true],.pet #lifeBadge:focus-visible{opacity:1}
+.pet #lifeMenu{right:20px;top:38px}
+.pet #petLabel{z-index:6;pointer-events:none}.pet aside:hover #petLabel:not(.show){opacity:0}
+.pet #return{top:3px;right:8px;width:30px;height:30px;z-index:4}
+.pet .sleepMark{font-size:22px;right:13%;top:15%}
+.perched .character{top:31px;height:331px}
+.perched #lifeMenu{top:36px;gap:2px;padding:6px}
+.perched #lifeMenu :is(.miniTitle,[data-act],#walkNow){display:none}
+.perched .sleepMark{top:30%}
+.thoughtDots{position:absolute;z-index:2;top:28%;right:9%;pointer-events:none;display:none;gap:4px;padding:10px 12px;
+  background:#fffcffed;border-radius:18px 18px 18px 5px;box-shadow:0 2px 9px #40256822}
+.thinking .thoughtDots{display:flex}
+.thoughtDots i{background:#8d71c9;width:5px;height:5px;border-radius:50%;animation:ponder 1.6s ease-in-out infinite}
+.thoughtDots i:nth-child(2){animation-delay:.18s}.thoughtDots i:nth-child(3){animation-delay:.36s}
+@keyframes ponder{0%,55%,100%{transform:translateY(0);opacity:.65}25%{transform:translateY(-3px);opacity:1}}
+.pet .thoughtDots{top:16%;right:10%;transform:scale(.8)}
+.perched .thoughtDots{top:31%}
+.perched .character{width:122%;left:-11%;height:398px}
+.perched #lifeMenu{grid-template-columns:1fr}
 .recollection{margin-top:12px;padding:16px 18px}
 .recollection b{font-size:12px;color:#7852b7;background:#f4efff;padding:3px 9px;border-radius:7px}
 .recollection .fixed{color:#976222;margin-left:8px}

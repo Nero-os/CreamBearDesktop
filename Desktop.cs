@@ -25,6 +25,9 @@ internal sealed class Desktop : Window
     bool pet, scanning, closed;
     Rect bounds;
     Point? petPosition;
+    bool perched;
+    PetRoute? route;
+    readonly System.Diagnostics.Stopwatch walkTime=new();
     CancellationTokenSource? sending;
     Dictionary<string,Activity> previous = new();
     DateTimeOffset? lastPoll;
@@ -64,6 +67,7 @@ internal sealed class Desktop : Window
         pair = new Pairing(root);
         Loaded += Start;
         Closed += (_,_) => {
+            StopWalk();
             closed = true; lifetime.Cancel(); timer.Stop(); sending?.Cancel(); tray.Dispose(); browser.Dispose();
         };
         PreviewKeyDown += (_,e) => { if (pet && e.Key == Key.Escape) TogglePet(); };
@@ -127,17 +131,21 @@ internal sealed class Desktop : Window
 
     void TogglePet()
     {
+        StopWalk();
         WindowState = WindowState.Normal;
         if (!pet)
         {
             bounds = new Rect(Left,Top,Width,Height);
+            var area=WorkArea();
             Width = 245; Height = 368;
-            Left = preview != null ? -5000 : petPosition?.X ?? SystemParameters.WorkArea.Right - Width - 28;
-            Top = petPosition?.Y ?? SystemParameters.WorkArea.Bottom - Height - 10;
+            Left = preview != null ? -5000 : petPosition?.X ?? area.Right - Width - 28;
+            Top = petPosition?.Y ?? area.Bottom - Height;
+            PlacePet();
         }
         else
         {
-            petPosition = new(Left,Top);
+            petPosition = new(Left,perched ? Top+Height-368 : Top);
+            perched=false;
             Left = bounds.X; Top = bounds.Y; Width = bounds.Width; Height = bounds.Height;
         }
         pet = !pet;
@@ -145,8 +153,63 @@ internal sealed class Desktop : Window
         Post(new {type="pet", pet});
     }
 
+    Rect WorkArea()
+    {
+        var screen=Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        var a=screen.WorkingArea;
+        var origin=PointFromScreen(new Point(a.Left,a.Top));
+        var end=PointFromScreen(new Point(a.Right,a.Bottom));
+        return new(Left+origin.X,Top+origin.Y,end.X-origin.X,end.Y-origin.Y);
+    }
+
+    void PlacePet(bool snap=false,bool bottom=false)
+    {
+        if(preview!=null)return;
+        var a=WorkArea();
+        double right=Math.Max(a.Left,a.Right-Width),floor=Math.Max(a.Top,a.Bottom-Height);
+        Left=Math.Clamp(Left,a.Left,right);
+        Top=bottom || perched ? floor : Math.Clamp(Top,a.Top,floor);
+        if(!snap)return;
+        if(Left-a.Left<32)Left=a.Left;
+        else if(right-Left<32)Left=right;
+        if(floor-Top<36)Top=floor;
+    }
+
+    void StopWalk()
+    {
+        if(route==null)return;
+        CompositionTarget.Rendering-=WalkFrame;
+        route=null;
+        walkTime.Stop();
+        Post(new {type="walk",walking=false});
+    }
+
+    void BeginWalk(bool automatic)
+    {
+        if(!pet || perched || route!=null || WindowState!=WindowState.Normal ||
+            (automatic && (!profile.PetRoam || !profile.PetIdle || IsMouseOver)))return;
+        var a=preview==null?WorkArea():new Rect(-5010,Top,800,Height);
+        if(automatic && Math.Abs(a.Bottom-Height-Top)>30)return;
+        PlacePet(bottom:true);
+        route=PetRoute.Plan(Left,a.Left,a.Right-Width,Random.Shared.Next(2)==0?-1:1,Random.Shared.Next(7,13));
+        if(route==null)return;
+        walkTime.Restart();
+        CompositionTarget.Rendering+=WalkFrame;
+    }
+
+    void WalkFrame(object? sender,EventArgs args)
+    {
+        if(route==null)return;
+        if(!pet || WindowState!=WindowState.Normal){StopWalk();return;}
+        var step=route.Step(walkTime.Elapsed.TotalSeconds);
+        Left=route.LeftAt(step);
+        Post(new {type="walk",walking=true,step,dir=route.Direction});
+        if(step>=route.Steps)StopWalk();
+    }
+
     void Sync() => Post(new {type="config", profile.Cloud.Url,profile.Cloud.Agent,profile.Cloud.Provider,profile.Cloud.Ssh,profile.Monitor,
         profile.Notify,profile.Project,profile.Watch,profile.ShareProgress,profile.WeixinAlerts,profile.DailyBrief,
+        profile.PetIdle,profile.PetGaze,profile.PetRoutine,profile.PetRoam,profile.Weather,
         canPair=pair.Available || preview!=null});
 
     async Task Deliver(string kind,object? counts=null)
@@ -272,6 +335,25 @@ internal sealed class Desktop : Window
                 case "min": WindowState = WindowState.Minimized; break;
                 case "quit": Close(); break;
                 case "drag": if (Mouse.LeftButton == MouseButtonState.Pressed) DragMove(); break;
+                case "petDrag":
+                    if(!pet)break;
+                    StopWalk();
+                    try { if(Mouse.LeftButton==MouseButtonState.Pressed)DragMove(); }
+                    finally { if(pet)PlacePet(snap:true); Post(new {type="dropped"}); }
+                    break;
+                case "walk": BeginWalk(Flag("automatic")); break;
+                case "halt": StopWalk();break;
+                case "perch":
+                    if(!pet)break;
+                    StopWalk();perched=!perched;Height=perched?168:368;
+                    PlacePet(bottom:true);
+                    Post(new {type="perch",perched});break;
+                case "lifePrefs":
+                    profile.PetIdle=Flag("idle");profile.PetRoam=Flag("roam");
+                    profile.PetGaze=Flag("gaze");profile.PetRoutine=Flag("routine");
+                    profile.Weather=Get("weather") is "rain" or "snow" ? Get("weather") : "clear";
+                    if(!profile.PetRoam || !profile.PetIdle)StopWalk();
+                    profile.Save(FileName);Sync();break;
                 case "pet": TogglePet(); break;
                 case "choose":
                     var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "选择 Codex 项目目录" };
@@ -412,20 +494,72 @@ internal sealed class Desktop : Window
             new("preview-003","preview","修复小熊点头时的重影","complete",time,time,
                 [new(time.AddMinutes(-15),time,"complete",12,0,4,"已调整下巴和衣领的联动，补充连续点头和唤醒测试。")])
         }});
-        foreach (string name in new[]{"chat","tasks","daily","memory","diary","settings","pet"})
+        foreach (string name in new[]{"chat","tasks","daily","memory","diary","settings","life","pet","perched","perchMenu"})
         {
             if (name == "pet") TogglePet();
+            else if(name=="life")
+                await Core.ExecuteScriptAsync("$('#weatherMode').value='snow';$('#weatherMode').onchange();$('#lifeBadge').click()");
+            else if(name=="perchMenu")await Core.ExecuteScriptAsync("$('#lifeBadge').click()");
+            else if(name=="perched")
+            {
+                await Core.ExecuteScriptAsync("$('#perch').click()");
+                await Task.Delay(300);
+                await Core.ExecuteScriptAsync("motion('proud')");
+                await Task.Delay(620);
+            }
             else if(name=="daily")await Core.ExecuteScriptAsync("document.querySelector('[data-view=daily]').click()");
             else Post(new {type="navigate",tab=name});
             await Task.Delay(500);
             using var stream = File.Create(Path.Combine(root,name+".png"));
             await Core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
         }
+        var peek=perched && Height==168;
+        await Core.ExecuteScriptAsync("$('#perch').click()");
+        await Task.Delay(300);
+        var startLeft=Left;
+        BeginWalk(false);
+        await Task.Delay(850);
+        var moved=Left>startLeft && Left<=startLeft+144;
+        StopWalk();
+        File.AppendAllText(log,"\n"+JsonSerializer.Serialize(new {peek,moved}));
         TogglePet();
         await Task.Delay(250);
         var check = await Core.ExecuteScriptAsync("""
             (()=>{
               const el = s=>document.querySelector(s);
+              const weather=el('#weather').children.length===38;
+              el('#lifeBadge').click();
+              const menu=!el('#lifeMenu').hidden;
+              el('[data-act=puzzled]').click();
+              const emotion=el('#lifeText').innerText==='咦？' && el('#lifeMenu').hidden;
+              const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);tomorrow.setHours(12,35,0,0);
+              life.tick(tomorrow.getTime());
+              const nap=sleeping;
+              tomorrow.setHours(13,5,0,0);life.tick(tomorrow.getTime());
+              const awake=!sleeping;
+              const current=Date.now;
+              const midnight=new Date();midnight.setDate(midnight.getDate()+2);midnight.setHours(1,0,0,0);
+              Date.now=()=>midnight.getTime();
+              try {
+                life.tick();motion('wake');
+              } finally { Date.now=current }
+              life.tick(midnight.getTime()+180000);
+              const snooze=!sleeping;
+              const routine=cfg.petRoutine,idle=cfg.petIdle;
+              cfg.petRoutine=false;cfg.petIdle=false;
+              motion('smile');life.tick(midnight.getTime()+3600000);
+              const disabled=!sleeping && el('#lifeText').innerText==='好耶';
+              cfg.petRoutine=routine;cfg.petIdle=idle;
+              const canvas=el('#model'),rect=canvas.getBoundingClientRect();
+              canvas.onmousemove({clientX:rect.right-1,clientY:rect.top+1});
+              const gaze=window.bearSignals.x>.9 && window.bearSignals.y>0;
+              canvas.onmouseleave();
+              const t=tasks[0],state=t.state;
+              tasks[0]={...t,state:'started'};life.tasks();
+              const working=window.bearSignals.busy;
+              tasks[0]={...t,state:'complete'};life.tasks();
+              const proud=el('#lifeText').innerText==='得意一下';
+              tasks[0]={...t,state};life.tasks();
               const daily=el('.dailyText')?.innerText.includes('命令 12 次');
               el('[data-view=history]').click();
               const archive=el('.task .excerpt')?.innerText.includes('下巴');
@@ -453,7 +587,7 @@ internal sealed class Desktop : Window
               el('.entry button:last-child').click();el('#yes').click();
               const remove=!el('.entry');
               el('[data-tab=tasks]').click();
-              return {board,daily,archive,hermes,openclaw,direct,chat,sleep,diary,excerpt,edit,remove,petReturn:!document.body.classList.contains('pet'),
+              return {menu,emotion,weather,nap,awake,snooze,disabled,gaze,working,proud,board,daily,archive,hermes,openclaw,direct,chat,sleep,diary,excerpt,edit,remove,petReturn:!document.body.classList.contains('pet'),
                 tasks:el('#tasks').classList.contains('active')};
             })()
             """);
