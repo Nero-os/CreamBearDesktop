@@ -96,3 +96,36 @@ dialog .end{margin-top:19px}dialog::backdrop{background:#27184853}
 .pet #petLabel{display:block;position:absolute;left:50%;transform:translateX(-50%);top:3px;background:#fff;border-radius:20px;padding:5px 12px;white-space:nowrap;opacity:0;font-size:12px}
 @media(max-width:970px){.actions button{padding:8px 10px}nav button{padding:9px}header{padding:0 10px}.controls em{margin:0 3px}.panel,#conversation{padding-inline:12px}.chatBottom{padding-inline:18px}.brand span{display:none}}
 @media(max-height:650px){header{min-height:55px}#day{margin:12px 0}.chatBottom{padding-bottom:14px}.bottom{padding-bottom:15px}.message{margin-bottom:12px}}
+.message .bookmark{align-self:flex-end;color:#b1a4cb;opacity:.75}
+.message .bookmark:hover{opacity:1;color:#9558c2}
+.message .inner{min-width:0;flex-shrink:1}
+.me .bubble{min-width:0}
+.persona{display:flex;align-items:center;gap:15px;padding:18px;margin:17px 0 20px;border-radius:18px;
+  background:linear-gradient(120deg,#eee9ff,#fff4f7);border:1px solid #ede3fa}
+.persona img{width:58px;height:58px;border-radius:50%;border:3px solid white;object-fit:cover;object-position:50% 43%}
+.persona button{flex:none;margin-left:auto}
+#bearBio{font-size:13px;line-height:1.7;color:#736483;margin-top:4px;display:-webkit-box;-webkit-line-clamp:3;
+  -webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#shelves{gap:6px;justify-content:flex-start}
+#shelves button:not(.tool){border-radius:10px;padding:7px 13px;font-size:13px;color:#756a89;white-space:pre}
+#shelves button.chosen{background:#ede7ff;color:#7149ba;font-weight:600}
+#reloadNotes{margin-left:auto}
+#memoryStatus{font-size:12px;color:#796c8f;margin:11px 0;min-height:20px}
+.filters{gap:10px}.filters select{width:134px}.filters input{min-width:0}
+#memory .filters>*{margin:0;background:white;font-size:13px}
+#memory .empty{padding:52px 0;text-align:center}
+#memory .empty i{background:#f1ecff}
+#memory .example{user-select:text;max-width:85%;background:#f3effa;padding:12px 16px;color:#715b98;border-radius:14px}
+.recollection{margin-top:12px;padding:16px 18px}
+.recollection b{font-size:12px;color:#7852b7;background:#f4efff;padding:3px 9px;border-radius:7px}
+.recollection .fixed{color:#976222;margin-left:8px}
+.recollection small:last-child{margin-left:auto}
+.thought{user-select:text;overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.8;margin:12px 0}
+.recollection .end button{font-size:13px;color:#7756b7;padding:3px 5px;border-radius:6px}
+#noteDialog{width:440px;max-width:94vw}
+#noteBody{border:1px solid #e1daed;border-radius:12px;background:#fcfbff;padding:12px}
+#noteBody:focus{border-color:#b59ae8}
+#publishLabel{display:flex;align-items:center;gap:5px}
+#scopeHint{margin-top:0}#noteError{color:#b45269;font-size:13px}
+@media(max-width:900px){nav button{padding:8px 6px;gap:5px}.persona{padding:12px;gap:8px}.persona img{width:40px;height:40px}}
+@media(max-width:790px){nav i,.persona img{display:none}#shelves button:not(.tool){padding:7px}.actions button{padding:7px}.actions i{display:none}}

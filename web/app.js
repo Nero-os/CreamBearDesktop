@@ -59,6 +59,7 @@ function go(id){
   if(id==='tasks') send('refresh');
   if(id==='chat') bottom();
   if(id==='diary') drawDiary();
+  if(id==='memory') memories.open();
 }
 document.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>go(el.dataset.tab));
 document.querySelectorAll('.drag').forEach(el=>el.onmousedown=e=>{
@@ -97,6 +98,11 @@ function drawChat(){
       add(sender,'span','',item.time);
     }
     add(inner,'div','bubble',item.text);
+    if(item.me || item.source==='奶油小熊'){
+      const mark=button(row,'',()=>memories.capture(item.text,'chat','story'));
+      mark.innerHTML=icon('heart');mark.className='tool bookmark';mark.title='存入记忆';
+      if(item.me)row.prepend(mark);
+    }
   }
   if(pending) add(parent,'p','','奶油小熊正在回复…');
   bottom();
@@ -208,7 +214,8 @@ function drawDiary(){
   journal.forEach((entry,i)=>{
     const row=add(host,'div','entry'),top=add(row,'div','row');
     add(top,'b','',moods[entry.mood]+'  '+new Date(entry.at).toLocaleString('zh-CN'));
-    button(top,'编辑',()=>{edit=i;mood=entry.mood;$('#note').value=entry.text;drawDiary();$('#diary').scrollTop=0;$('#note').focus()});
+    button(top,'记住',()=>memories.capture(entry.text,'journal','story'));
+    button(top,'编辑',()=>{edit=i;mood=entry.mood;$('#note').value=entry.text;drawDiary();$('#diary').scrollTop=0;$('#note').focus()}).className='editEntry';
     button(top,'删除',()=>confirmAction('删除这篇日记？此操作无法撤销。',()=>{
       journal.splice(i,1);if(edit===i)resetDraft();else if(edit!==null && i<edit)edit--;
       save();drawDiary();
@@ -285,6 +292,7 @@ function config(data){
     showKey(data.ssh?.identity||'');formMode();
   }
   cfg=data;
+  memories.configure();
   $('#mode').textContent=cfg.url?(cfg.provider==='openclaw'?'OpenClaw':'Hermes'):'本地模式';$('#mode').classList.toggle('online',!!cfg.url);
   $('#greeting').textContent=greeting()+'，我在这儿陪你。 ✨\n'+
     (cfg.url?'今天想从哪里开始？':'可以问我「Codex 进度」，也可以连上云端聊聊天。');
@@ -295,7 +303,8 @@ function config(data){
 }
 window.chrome.webview.addEventListener('message',({data:d})=>{
   switch(d.type){
-    case 'init':journal=JSON.parse(d.journal);history=JSON.parse(d.history);drawDiary();drawChat();break;
+    case 'init':journal=JSON.parse(d.journal);history=JSON.parse(d.history);memories.init(d.memories);drawDiary();drawChat();break;
+    case 'memory':memories.receive(d);break;
     case 'config':config(d);break;
     case 'tasks':tasks=d.rows;drawTasks();break;
     case 'pet':pet=d.pet;document.body.classList.toggle('pet',pet);if(!pet)bottom();break;
@@ -314,7 +323,8 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
       motion('nod');break;
     case 'reply':busy(false);line(d.text,false,'奶油小熊');break;
     case 'error':
-      if(d.action==='pair'){checkingCloud(false);$('#pairResult').hidden=false;$('#pairResult').textContent=d.text}
+      if(d.action==='memory')memories.error(d.text);
+      else if(d.action==='pair'){checkingCloud(false);$('#pairResult').hidden=false;$('#pairResult').textContent=d.text}
       else if(d.action==='connect'||d.action==='probe'){checkingCloud(false);$('#result').textContent=d.text}
       else if(d.action==='chat'){busy(false);line(d.text,false,'连接提示')}
       else toast(d.text);
@@ -322,4 +332,3 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
     case 'notice':toast(d.text);break;
   }
 });
-send('ready');

@@ -37,6 +37,20 @@ internal sealed class Pairing(string root)
 
     public async Task<string> Request(object data,CancellationToken ct,bool chat=false)
     {
+        var msg=await Exchange(data,ct,chat);
+        return chat ? msg.GetProperty("text").GetString()! : "已通过专用 SSH 配对连接 Hermes。";
+    }
+
+    public async Task<List<MemoryNote>> Memories(MemoryChange change,CancellationToken ct)
+    {
+        var msg=await Exchange(new {op="memory",action=change.Action,id=change.Id,rev=change.Rev,
+            kind=change.Kind,text=change.Text,source=change.Source,locked=change.Locked},ct,false);
+        return msg.GetProperty("items").Deserialize<List<MemoryNote>>(JsonSerializerOptions.Web)
+            ?? throw new InvalidDataException("记忆列表不完整，请刷新。");
+    }
+
+    async Task<JsonElement> Exchange(object data,CancellationToken ct,bool chat)
+    {
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(chat?175:22));
         using var client=Process.Start(StartInfo()) ?? throw new InvalidDataException("无法启动 OpenSSH。");
@@ -67,8 +81,13 @@ internal sealed class Pairing(string root)
                 "offline" => "SSH 已通，但 Hermes 接口暂不可用。",
                 "http_401" or "http_403" => "Hermes 拒绝了服务器本机的认证。",
                 "http_429" => "请求太频繁，请稍后重试。",
+                "conflict" => "云端记忆已变化，请刷新后重新编辑。",
+                "duplicate" => "共享空间中已有相同的记忆，请刷新查看。",
+                "full" => "共享空间已满，请先整理记忆。",
+                "locked" => "记忆已锁定，请先解锁。",
+                "invalid" => "请求未被接受，请确认云端已升级至 0.4。",
                 _ => "云端没有返回有效结果，请检查 Hermes 服务。"
             } : "云端接口检查失败。");
-        return chat ? msg.GetProperty("text").GetString()! : "已通过专用 SSH 配对连接 Hermes。";
+        return msg.Clone();
     }
 }

@@ -20,7 +20,7 @@ internal sealed class Desktop : Window
     readonly CancellationTokenSource lifetime = new();
     DateTimeOffset nextPush;
     string lastState = "";
-    bool pushing;
+    bool pushing, memoryBusy;
     string FileName => Path.Combine(root, "user.dat");
     bool pet, scanning, closed;
     Rect bounds;
@@ -219,7 +219,7 @@ internal sealed class Desktop : Window
             {
                 case "ready":
                     Sync();
-                    Post(new {type="init",profile.Journal,profile.History});
+                    Post(new {type="init",profile.Journal,profile.History,profile.Memories});
                     if (preview != null) { await Preview(); break; }
                     timer.Start();
                     if (Environment.GetCommandLineArgs().Contains("--pair") && pair.Available &&
@@ -257,6 +257,34 @@ internal sealed class Desktop : Window
                 case "preferences":
                     profile.Notify = Flag("notify"); profile.Monitor = Flag("monitor");
                     profile.Save(FileName); Sync(); await Scan(); break;
+                case "memory":
+                    if (memoryBusy) break;
+                    memoryBusy=true;
+                    try
+                    {
+                        bool shared=Flag("shared");
+                        var change=(msg.GetProperty("change").Deserialize<MemoryChange>(JsonSerializerOptions.Web)
+                            ?? throw new InvalidDataException("缺少记忆操作。")).Validate(shared);
+                        List<MemoryNote> items;
+                        if (shared)
+                        {
+                            if (profile.Cloud.Provider!="paired" || preview!=null)
+                                throw new InvalidDataException("请先连接已配对的 Hermes。");
+                            items=await pair.Memories(change,lifetime.Token);
+                            if (profile.Cloud.Provider!="paired") items=[];
+                        }
+                        else
+                        {
+                            var before=profile.Memories;
+                            items=change.Apply(before);
+                            profile.Memories=items;
+                            try { profile.Save(FileName); }
+                            catch { profile.Memories=before; throw; }
+                        }
+                        Post(new {type="memory",shared,items,operation=change.Action});
+                    }
+                    finally { memoryBusy=false; }
+                    break;
                 case "save":
                     profile.Journal = Get("journal"); profile.History = Get("history"); profile.Save(FileName); break;
                 case "clear":
@@ -335,7 +363,7 @@ internal sealed class Desktop : Window
         await Task.Delay(2400);
         var log = Path.Combine(root,"status.log");
         File.WriteAllText(log,await Core.ExecuteScriptAsync("document.body.dataset.model || 'missing'"));
-        foreach (string name in new[]{"chat","tasks","diary","settings","pet"})
+        foreach (string name in new[]{"chat","tasks","memory","diary","settings","pet"})
         {
             if (name == "pet") TogglePet();
             else Post(new {type="navigate",tab=name});
@@ -361,16 +389,32 @@ internal sealed class Desktop : Window
               el('#pat').click();
               el('#jot').click();el('#note').value='test';el('#journal').requestSubmit();
               const diary=el('.entry').innerText.includes('test');
-              el('.entry button').click();el('#note').value='edited';el('#journal').requestSubmit();
+              el('.entry button').click();
+              const excerpt=el('#noteDialog').open && el('#noteBody').value==='test' && !el('#publish').checked;
+              el('#closeNote').click();
+              el('.entry .editEntry').click();el('#note').value='edited';el('#journal').requestSubmit();
               const edit=el('.entry').innerText.includes('edited');
               el('.entry button:last-child').click();el('#yes').click();
               const remove=!el('.entry');
               el('[data-tab=tasks]').click();
-              return {hermes,openclaw,direct,chat,sleep,diary,edit,remove,petReturn:!document.body.classList.contains('pet'),
+              return {hermes,openclaw,direct,chat,sleep,diary,excerpt,edit,remove,petReturn:!document.body.classList.contains('pet'),
                 tasks:el('#tasks').classList.contains('active')};
             })()
             """);
-        await Task.Delay(300);
+        await Core.ExecuteScriptAsync("go('memory'); $('#personaEdit').click(); $('#noteEditor').requestSubmit()");
+        await Task.Delay(350);
+        var notes=await Core.ExecuteScriptAsync("""
+            (()=>{
+              const saved=!$('#noteDialog').open && $('.thought')?.textContent.includes('奶油小熊');
+              $('#findNote').value='not-found'; $('#findNote').oninput();
+              const filtered=!$('.thought');
+              $('#findNote').value=''; $('#findNote').oninput();
+              return {saved,filtered,private:$('#privateNotes').textContent.includes('1')};
+            })()
+            """);
+        using (var stream=File.Create(Path.Combine(root,"persona.png")))
+            await Core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+        File.AppendAllText(log,"\n"+notes);
         File.AppendAllText(log,"\n"+check+"\nprofile saved: "+File.Exists(FileName));
         Close();
     }

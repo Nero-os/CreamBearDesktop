@@ -94,6 +94,7 @@ internal sealed class Profile
     public string Watch { get; set; } = "";
     public bool Monitor { get; set; } = true;
     public bool ShareProgress { get; set; }
+    public List<MemoryNote> Memories { get; set; } = [];
 
     public void Save(string path)
     {

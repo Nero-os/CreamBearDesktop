@@ -19,6 +19,33 @@ void Check(bool ok, string label)
 }
 var root = Directory.CreateTempSubdirectory("CreamBearTests-");
 try {
+    var create=new MemoryChange("create",Kind:"bear",Text:"  轻松温柔  ",Source:"persona").Validate(false);
+    var notes=create.Apply([]);
+    var key=notes.Single().Id;
+    var noteFile=Path.Combine(root.FullName,"memory-test.dat");
+    new Profile{Memories=notes}.Save(noteFile);
+    Check(Profile.Load(noteFile).Memories.Single().Text=="轻松温柔","encrypted memory round trip");
+    var locked=new MemoryChange("lock",key,1,Locked:true).Validate(false).Apply(notes);
+    foreach(var command in new[]{ new MemoryChange("delete",key,2),new MemoryChange("edit",key,2,"story","变更"),
+        new MemoryChange("lock",key,1),new MemoryChange("approve",key,2,"user","abc"),
+        new MemoryChange("create",Kind:"user",Text:new string('x',401)) })
+    {
+        try {command.Validate(false).Apply(locked); throw new Exception("unexpected note change");}
+        catch(InvalidDataException){}
+    }
+    Check(locked.Single().Locked && !notes.Single().Locked, "lock, stale revision and invalid note rejected");
+    var unlocked=new MemoryChange("lock",key,2,Locked:false).Validate(false).Apply(locked);
+    var changed=new MemoryChange("edit",key,3,"story","共同经历").Validate(false).Apply(unlocked);
+    Check(changed.Single().Source=="persona" && changed.Single().Kind=="story" &&
+        new MemoryChange("delete",key,4).Validate(false).Apply(changed).Count==0,"source, edit and forget");
+    var wire=JsonSerializer.Deserialize<MemoryChange>("""{"action":"create","kind":"promise","text":"明天","source":"chat"}""", JsonSerializerOptions.Web);
+    Check(wire!.Validate(true).Id.Length==32,"new shared note via WebView");
+    if(args.Contains("--paired-memory"))
+    {
+        var paired=new Pairing(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CreamBearDesktop"));
+        var list=await paired.Memories(new MemoryChange("list"),CancellationToken.None);
+        Check(list.All(r=>r.Id.Length==32 && r.Rev>0),"paired memory list");
+    }
     var folder = root.CreateSubdirectory("sessions");
     const string id = "c1dbedc5-0000-4837-af39-0123456789ab";
     var path = Path.Combine(folder.FullName, $"rollout-2026-12-12-{id}.jsonl");
@@ -63,9 +90,12 @@ try {
     Check(await mock.Request(direct,"session","你好",default)=="hello","Hermes session and payload");
     var old=JsonSerializer.Deserialize<Connection>("""{"Url":"https://example.com","Agent":"default","Token":"fake"}""");
     Check(old?.Provider=="openclaw" && old.Ssh==null,"v0.1 profile compatibility");
-    var start = new ProcessStartInfo(Environment.ProcessPath!, "--stdio-test"){
+    var start = new ProcessStartInfo(Environment.ProcessPath!){
         RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,UseShellExecute=false,CreateNoWindow=true
     };
+    if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet",StringComparison.OrdinalIgnoreCase))
+        start.ArgumentList.Add(typeof(Program).Assembly.Location);
+    start.ArgumentList.Add("--stdio-test");
     using (var stream = new SshStream(Process.Start(start)!))
     {
         await stream.WriteAsync("hello\n"u8.ToArray());

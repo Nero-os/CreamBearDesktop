@@ -28,6 +28,7 @@
       <nav>
         <button data-tab="chat" class="active"><i data-icon="chat"></i>聊天</button>
         <button data-tab="tasks"><i data-icon="terminal"></i>监工</button>
+        <button data-tab="memory"><i data-icon="heart"></i>记忆</button>
         <button data-tab="diary"><i data-icon="book"></i>日记</button>
       </nav>
       <div class="controls">
@@ -73,6 +74,24 @@
       <div class="row"><b>本地会话</b><button class="small" id="alerts"></button></div>
       <p id="scanInfo"></p><div id="rows"></div>
     </section>
+    <section id="memory" class="panel">
+      <div class="row"><h1>记忆空间</h1>
+        <button class="primary" id="remember"><i data-icon="plus"></i>新记忆</button></div>
+      <div class="persona">
+        <img src="avatar.png" alt="">
+        <div><b>小熊人格</b><div id="bearBio"></div></div>
+        <button class="small" id="personaEdit">设定人格</button>
+      </div>
+      <div class="row" id="shelves">
+        <button id="privateNotes">仅本机</button><button id="cloudNotes">共享</button>
+        <button id="candidates">待确认</button>
+        <button class="tool" id="reloadNotes" title="刷新云端记忆"><i data-icon="refresh"></i></button>
+      </div>
+      <div id="memoryStatus" role="status"></div>
+      <div class="row filters"><input type="search" id="findNote" placeholder="搜索内容或来源" aria-label="搜索记忆">
+        <select id="category" aria-label="按分类筛选"><option value="">全部分类</option></select></div>
+      <div id="noteList"></div>
+    </section>
     <section id="diary" class="panel">
       <div class="row"><h1>小熊日记</h1><small>仅保存在本机</small></div>
       <form class="card" id="journal">
@@ -84,7 +103,7 @@
       <div id="entries"></div>
     </section>
     <section id="settings" class="panel">
-      <div class="row"><h1>设置</h1><small>Cream Bear · 0.3.1</small></div>
+      <div class="row"><h1>设置</h1><small>Cream Bear · 0.4.0</small></div>
       <div class="card" id="paired" hidden>
         <div class="row"><b>奶油小熊 · 腾讯云 Hermes</b><small id="pairedState">等待连接</small></div>
         <p>使用本机专用密钥连接，API 密钥留在云端。桌面聊天使用独立会话。</p>
@@ -125,7 +144,19 @@
     </section>
     <div id="toast" role="status"></div>
     <dialog><b id="question"></b><div class="end"><button class="small" id="no">取消</button><button class="primary" id="yes">确定</button></div></dialog>
+    <dialog id="noteDialog">
+      <form id="noteEditor">
+        <div class="row"><b id="editTitle"></b><small id="origin"></small></div>
+        <label>分类<select id="noteKind"></select></label>
+        <textarea id="noteBody" rows="5" maxlength="400" required aria-label="记忆内容" placeholder="用一两句话写下想记住的事…"></textarea>
+        <div class="row"><label id="publishLabel"><input type="checkbox" id="publish"> 共享到云端小熊</label><small id="counter"></small></div>
+        <p id="scopeHint"></p>
+        <div role="alert" id="noteError"></div>
+        <div class="end"><button class="small" type="button" id="closeNote">取消</button>
+          <button class="primary" id="saveNote">保存</button></div>
+      </form>
+    </dialog>
   </article>
 </main>
-<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="bear.js"></script><script src="app.js"></script>
+<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="memory.js"></script>
 </body></html>

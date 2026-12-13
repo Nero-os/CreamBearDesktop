@@ -7,6 +7,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../CodexWatch.cs;../Gateway.cs;../SshTarget.cs;../Pairing.cs" />
+    <Compile Include="../CodexWatch.cs;../Gateway.cs;../SshTarget.cs;../Pairing.cs;../Memory.cs" />
   </ItemGroup>
 </Project>

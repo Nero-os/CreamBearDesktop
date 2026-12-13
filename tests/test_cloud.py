@@ -4,6 +4,41 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"cloud"))
 import bridge, install
 
 class Pair(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        bridge.BASE=Path(tmp.name)
+        bridge.STATUS=bridge.BASE/"status.json"
+
+    def test_memory(self):
+        def run(action,**kw):
+            return bridge.dispatch(dict(op="memory",action=action,**kw))
+        key="a"*32
+        row=run("create",id=key,kind="bear",text="温柔",source="persona")["items"][0]
+        self.assertEqual(bridge.recall()["notes"],[["小熊人格","温柔"]])
+        self.assertTrue(run("lock",id=key,rev=1,locked=True)["ok"])
+        self.assertEqual(run("delete",id=key,rev=2)["code"],"locked")
+        self.assertEqual(run("edit",id=key,rev=1,kind="user",text="abc")["code"],"conflict")
+        run("lock",id=key,rev=2,locked=False)
+        run("edit",id=key,rev=3,kind="project",text="MineAI")
+        self.assertEqual(bridge.recall("mine")["notes"],[["项目记忆","MineAI"]])
+        self.assertEqual(run("delete",id=key,rev=4)["items"],[])
+        self.assertEqual(row["source"],"persona")
+        with self.assertRaises(ValueError):
+            run("create",id=key,kind="user",text="a"*401,source="chat")
+
+    def test_suggestions(self):
+        def call(name,**kw):
+            return bridge.rpc(dict(id=1,method="tools/call",params=dict(name=name,arguments=kw)))["result"]
+        call("suggest_creambear",kind="promise",text="明天再聊")
+        self.assertFalse(bridge.recall()["notes"])
+        row=bridge.memory(dict(action="list"))["items"][0]
+        self.assertTrue(row["pending"])
+        self.assertTrue(call("suggest_creambear",kind="promise",text="修改",action="approve")["isError"])
+        bridge.memory(dict(action="approve",id=row["id"],rev=1,text="周末再聊",kind="promise"))
+        self.assertIn("周末再聊",call("recall_creambear")["content"][0]["text"])
+        self.assertNotIn("明天再聊",str(bridge.recall()))
+
     def test_env(self):
         s,k=install.patch_env("WEIXIN=keep\n# API_SERVER_KEY=ignore\n")
         self.assertTrue(s.startswith("WEIXIN=keep\n"))
