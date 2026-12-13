@@ -1,4 +1,4 @@
-"""Package the bridge-only upgrade for existing v0.3 installations."""
+"""Package the bridge-only upgrade for existing v0.3 and v0.4 installations."""
 from pathlib import Path
 import hashlib, os, json, subprocess, tempfile, time
 
@@ -9,7 +9,9 @@ def upgrade(source):
     if str(folder)!="/home/ubuntu/.hermes/creambear" or folder.resolve()!=folder or path.is_symlink() or not path.is_file():
         raise SystemExit("STOP: expected original CreamBear pairing")
     old=path.read_bytes()
-    if old!=source and hashlib.sha256(old).hexdigest()!="24083132149243b728ab57fa8847f2e28aaaff595254f06f209b24b57d04f81d":
+    if old!=source and hashlib.sha256(old).hexdigest() not in {
+        "24083132149243b728ab57fa8847f2e28aaaff595254f06f209b24b57d04f81d",
+        "567dea7eb6dd689e4c1b21542efc1c9d57160bc5f0ac25fd11c1c306cae814a5"}:
         raise SystemExit("STOP: unrecognized bridge, nothing changed")
     service=["systemctl","--user"]
     if subprocess.call(service+["is-active","--quiet","hermes-gateway"]):
@@ -37,7 +39,9 @@ def upgrade(source):
         for _ in range(40):
             time.sleep(2)
             if invoke(dict(op="probe")).get("ok"):
-                print("CREAMBEAR_MEMORY_READY")
+                cli=subprocess.run([str(Path.home()/".local/bin/hermes"),"send","--help"],capture_output=True,timeout=20)
+                print("WEIXIN_CLI", "AVAILABLE" if cli.returncode==0 and b"--to" in cli.stdout else "CHECK")
+                print("CREAMBEAR_WATCH_READY")
                 return
         raise RuntimeError()
     except BaseException as ex:
@@ -54,7 +58,7 @@ def pack():
     content=Path(__file__).read_text(encoding="utf8").split("\ndef pack():")[0]
     content+="\nsource=r'''"+bridge+"'''\nupgrade(source.encode('utf8'))\n"
     compile(content,"upgrade","exec")
-    out=root.parent/"dist"/"Upgrade-Memory.txt"
+    out=root.parent/"dist"/"Upgrade-Watch.txt"
     out.parent.mkdir(exist_ok=True)
     out.write_bytes(("python3 -I - <<'CREAMBEAR_MEMORY'\n"+content+"CREAMBEAR_MEMORY\n").encode("utf8"))
     print(out)

@@ -67,6 +67,40 @@ try {
     Check(watch.Read(project).Single().State=="complete","partial tail ignored");
     File.AppendAllText(path,"\n"+Event("turn_aborted"));
     Check(watch.Read(project).Single().State=="stopped","interrupt transition");
+    var baseline=DateTimeOffset.Now;
+    void Append(object payload,string type="event_msg",int offset=0){
+        File.AppendAllText(path,JsonSerializer.Serialize(new { timestamp=baseline.AddSeconds(offset),type,payload })+"\n");
+    }
+    Append(new {type="task_started",turn_id="t3"});
+    Append(new {type="item_completed",item=new {type="CommandExecution",status="failed",exit_code=1,aggregated_output="private-output"}});
+    Append(new {type="item_completed",item=new {type="FileChange",status="completed",changes=new {a=1,b=1}}});
+    Append(new {type="function_call",name="request_user_input_async"},"response_item");
+    var first=watch.Read(project,baseline).Single();
+    var waiting=watch.Read(project,baseline.AddSeconds(31)).Single();
+    Check(first.State=="started" && waiting.State=="waiting" &&
+        WatchReport.Alerts(waiting,first,baseline).Single()=="waiting" &&
+        !WatchReport.Alerts(waiting,waiting,baseline).Any() &&
+        !WatchReport.Alerts(waiting,null,null).Any(),"pending question, no startup or duplicate alerts");
+    Append(new {type="message",role="user",content=new[]{new {text="<send_user_message_question_reply>private-answer"}}},"response_item",32);
+    var back=watch.Read(project,baseline.AddSeconds(33)).Single();
+    Check(back.State=="started" && watch.Read(project,baseline.AddMinutes(11)).Single().State=="quiet","question resolved and inactivity threshold");
+    var longRow=JsonSerializer.Serialize(new {timestamp=baseline.AddSeconds(40),type="event_msg",payload=new {
+        type="item_completed",item=new {type="CommandExecution",aggregated_output=new string('x',30000),status="completed",exit_code=0}}});
+    File.AppendAllText(path,longRow[..25000]);
+    Check(watch.Read(project).Single().Rounds.Last().Commands==1,"partial tool record not counted");
+    File.AppendAllText(path,longRow[25000..]+"\n");
+    Append(new {type="task_complete",turn_id="t3",last_agent_message="成果摘要"},offset:45);
+    Append(new {type="task_started",turn_id="t4"},offset:46);
+    Append(new {type="task_complete",turn_id="t4",error=new {message="private-failure"}},offset:48);
+    var outcome=watch.Read(project).Single();
+    var round=outcome.Rounds.Single(r=>r.TurnId=="t3");
+    Check(outcome.State=="error" && round.Commands==2 && round.Failures==1 && round.Changes==2 &&
+        round.Summary=="成果摘要" && round.State=="complete","round history, tool counters, fatal vs recoverable errors");
+    Check(WatchReport.Alerts(outcome,back,baseline).SequenceEqual(new[]{"complete","error"}),"two transitions between polls");
+    Check(!JsonSerializer.Serialize(outcome).Contains("private-"),"no tool output, user message or raw error sent to UI");
+    var digest=JsonSerializer.Serialize(WatchReport.Digest([outcome],baseline.AddSeconds(45).LocalDateTime));
+    Check(digest.Contains("\"commands\":2") && !digest.Contains("MineAI") && !digest.Contains(id)
+        && WatchReport.Digest([outcome],baseline.LocalDateTime.AddDays(-2))==null,"date range and report privacy");
     var config = Connection.Validate("http://127.0.0.1:18789/v1/","main","test-only-example");
     try { Connection.Validate("http://example.com","main","fake");throw new Exception("unsafe HTTP accepted"); }
     catch (InvalidDataException){ Check(true,"insecure non-loopback HTTP blocked"); }

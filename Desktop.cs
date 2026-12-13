@@ -146,7 +146,36 @@ internal sealed class Desktop : Window
     }
 
     void Sync() => Post(new {type="config", profile.Cloud.Url,profile.Cloud.Agent,profile.Cloud.Provider,profile.Cloud.Ssh,profile.Monitor,
-        profile.Notify,profile.Project,profile.Watch,profile.ShareProgress,canPair=pair.Available || preview!=null});
+        profile.Notify,profile.Project,profile.Watch,profile.ShareProgress,profile.WeixinAlerts,profile.DailyBrief,
+        canPair=pair.Available || preview!=null});
+
+    async Task Deliver(string kind,object? counts=null)
+    {
+        if (closed || preview!=null || profile.Cloud.Provider!="paired")return;
+        try
+        {
+            await pair.Deliver(kind,Guid.NewGuid().ToString("N"),counts,lifetime.Token);
+            Post(new {type="delivery",test=kind=="test",text=$"{DateTime.Now:HH:mm:ss} · Hermes 已提交微信消息"});
+        }
+        catch(Exception ex)
+        {
+            var message=ex is InvalidDataException ? ex.Message : "微信发送未确认，请检查网络和服务。";
+            Post(new {type="delivery",test=kind=="test",text=message});
+        }
+    }
+
+    void Brief(List<Activity> rows)
+    {
+        var now=DateTime.Now;
+        var day=now.ToString("yyyy-MM-dd");
+        if(!profile.Monitor || !profile.DailyBrief || profile.Cloud.Provider!="paired" ||
+            now.Hour<20 || profile.LastBriefDay==day)return;
+        var counts=WatchReport.Digest(rows,now);
+        if(counts==null)return;
+        profile.LastBriefDay=day;
+        profile.Save(FileName);
+        _=Deliver("daily",counts);
+    }
 
     async Task Share(List<Activity> rows)
     {
@@ -180,18 +209,20 @@ internal sealed class Desktop : Window
         try
         {
             var pollTime = DateTimeOffset.UtcNow;
-            var rows = profile.Monitor ? await Task.Run(() => codex.Read(project)) : [];
+            var rows = profile.Monitor ? await Task.Run(() => codex.Read(project,pollTime)) : [];
             if (closed || project != profile.Project) return;
             if (!profile.Monitor) rows = [];
             foreach (var r in rows)
             {
-                bool changed = previous.TryGetValue(r.Id, out var old)
-                    ? old.State != r.State || old.Transition != r.Transition
-                    : lastPoll != null && r.Transition >= lastPoll;
-                if (profile.Notify && changed && (profile.Watch == "" || profile.Watch == r.Id) &&
-                    r.State is "complete" or "stopped")
+                if (profile.Watch!="" && profile.Watch!=r.Id) continue;
+                foreach(var state in WatchReport.Alerts(r,previous.GetValueOrDefault(r.Id),lastPoll))
                 {
-                    var note = r.State == "complete" ? "这一轮已结束" : "这一轮已中断";
+                    if(profile.WeixinAlerts)_=Deliver(state);
+                    if(!profile.Notify)continue;
+                    var note=state switch {
+                        "complete"=>"本轮已结束","stopped"=>"本轮中断","error"=>"本轮报错",
+                        "waiting"=>"可能有待回复的问题",_=>"已 10 分钟没有新记录"
+                    };
                     tray.ShowBalloonTip(5000,"奶油小熊 · Codex",r.Title + " · " + note,Forms.ToolTipIcon.Info);
                     Post(new {type="alert", text=note});
                 }
@@ -200,6 +231,7 @@ internal sealed class Desktop : Window
             previous = rows.ToDictionary(r => r.Id);
             Post(new {type="tasks",rows});
             _ = Share(rows);
+            Brief(rows);
         }
         catch { Post(new {type="notice",text="无法读取本地 Codex 记录。"}); }
         finally { scanning = false; }
@@ -257,6 +289,12 @@ internal sealed class Desktop : Window
                 case "preferences":
                     profile.Notify = Flag("notify"); profile.Monitor = Flag("monitor");
                     profile.Save(FileName); Sync(); await Scan(); break;
+                case "reports":
+                    if(profile.Cloud.Provider!="paired" || preview!=null)break;
+                    profile.WeixinAlerts=Flag("alerts");profile.DailyBrief=Flag("daily");
+                    profile.Save(FileName); Sync(); break;
+                case "testWeixin":
+                    await Deliver("test");break;
                 case "memory":
                     if (memoryBusy) break;
                     memoryBusy=true;
@@ -291,6 +329,7 @@ internal sealed class Desktop : Window
                     profile.Thread = Guid.NewGuid().ToString("N");
                     profile.History = "[]"; profile.Save(FileName); Post(new {type="clear"}); break;
                 case "disconnect":
+                    profile.WeixinAlerts=profile.DailyBrief=false;
                     profile.ShareProgress = false;
                     profile.Cloud = new(); profile.Thread = Guid.NewGuid().ToString("N");
                     profile.Save(FileName); Sync(); break;
@@ -325,6 +364,7 @@ internal sealed class Desktop : Window
                             cfg.Provider != profile.Cloud.Provider || cfg.Ssh != profile.Cloud.Ssh)
                             profile.Thread = Guid.NewGuid().ToString("N");
                         profile.ShareProgress=false;
+                        profile.WeixinAlerts=profile.DailyBrief=false;
                         profile.Cloud = cfg; profile.Save(FileName); Sync();
                         Post(new {type="connected",text=info});
                     }
@@ -363,9 +403,19 @@ internal sealed class Desktop : Window
         await Task.Delay(2400);
         var log = Path.Combine(root,"status.log");
         File.WriteAllText(log,await Core.ExecuteScriptAsync("document.body.dataset.model || 'missing'"));
-        foreach (string name in new[]{"chat","tasks","memory","diary","settings","pet"})
+        var time=DateTimeOffset.Now;
+        Post(new {type="tasks",rows=new Activity[]{
+            new("preview-001","preview","奶油小熊 · 调整日报排版","waiting",time,time,
+                [new(time.AddMinutes(-9),time.AddMinutes(-1),"started",6,1,2)]),
+            new("preview-002","preview","检查记忆空间的搜索与分类","started",time,time,
+                [new(time.AddMinutes(-3),time,"started",3,0,1)]),
+            new("preview-003","preview","修复小熊点头时的重影","complete",time,time,
+                [new(time.AddMinutes(-15),time,"complete",12,0,4,"已调整下巴和衣领的联动，补充连续点头和唤醒测试。")])
+        }});
+        foreach (string name in new[]{"chat","tasks","daily","memory","diary","settings","pet"})
         {
             if (name == "pet") TogglePet();
+            else if(name=="daily")await Core.ExecuteScriptAsync("document.querySelector('[data-view=daily]').click()");
             else Post(new {type="navigate",tab=name});
             await Task.Delay(500);
             using var stream = File.Create(Path.Combine(root,name+".png"));
@@ -376,6 +426,12 @@ internal sealed class Desktop : Window
         var check = await Core.ExecuteScriptAsync("""
             (()=>{
               const el = s=>document.querySelector(s);
+              const daily=el('.dailyText')?.innerText.includes('命令 12 次');
+              el('[data-view=history]').click();
+              const archive=el('.task .excerpt')?.innerText.includes('下巴');
+              el('[data-view=board]').click();
+              el('#taskFilter').value='attention';el('#taskFilter').onchange();
+              const board=!!el('.state.waiting') && document.querySelectorAll('.task').length===1;
               const hermes=el('#provider').value==='hermes' && el('#apiPort').value==='8642';
               el('#provider').value='openclaw'; el('#provider').onchange();
               const openclaw=el('#apiPort').value==='18789' && !el('#agent').disabled;
@@ -397,7 +453,7 @@ internal sealed class Desktop : Window
               el('.entry button:last-child').click();el('#yes').click();
               const remove=!el('.entry');
               el('[data-tab=tasks]').click();
-              return {hermes,openclaw,direct,chat,sleep,diary,excerpt,edit,remove,petReturn:!document.body.classList.contains('pet'),
+              return {board,daily,archive,hermes,openclaw,direct,chat,sleep,diary,excerpt,edit,remove,petReturn:!document.body.classList.contains('pet'),
                 tasks:el('#tasks').classList.contains('active')};
             })()
             """);

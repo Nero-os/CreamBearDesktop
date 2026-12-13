@@ -116,6 +116,35 @@ dialog .end{margin-top:19px}dialog::backdrop{background:#27184853}
 #memory .empty{padding:52px 0;text-align:center}
 #memory .empty i{background:#f1ecff}
 #memory .example{user-select:text;max-width:85%;background:#f3effa;padding:12px 16px;color:#715b98;border-radius:14px}
+#tasks .project{margin:14px 0 18px}
+#views{display:flex;gap:4px;background:#f1edf9;border-radius:12px;padding:4px}
+#views button{color:#786f8d;padding:5px 18px;border-radius:9px;font-size:13px}
+#views button.chosen{color:var(--accent);font-weight:600;background:white;box-shadow:0 1px 5px #37245416}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+#stats button{flex-direction:column;align-items:start;gap:2px;border-radius:14px;border:1px solid var(--line);background:white;padding:10px 15px}
+#stats strong{font:600 24px/1.3 "Segoe UI";color:#66518f}
+#stats button:nth-child(3) strong{color:#ad6535}
+#stats button:nth-child(4) strong{color:#36816c}
+#stats button.chosen,#stats button:hover{background:#f4efff;border-color:#cebff1}
+#taskFilters,#dayPicker{margin-top:14px}
+#dayPicker input{width:auto;margin:0;background:white}
+#taskFilter,#taskSearch{background:white;margin:0;font-size:13px}
+#taskSearch{min-width:0}
+#reportSettings button{flex:none}
+.task .stamp{flex-wrap:wrap;gap:5px 12px}
+.task .hint,.task .measure,.task .excerpt{font-size:13px;margin-top:9px;overflow-wrap:anywhere}
+.task .hint{color:#a46537}.task .measure{color:#776f8b}
+.task .excerpt{user-select:text;background:#faf8ff;border-radius:9px;padding:9px 12px;line-height:1.8}
+.task .draft{display:block;margin:10px 0 0 auto;font-size:12px}
+.state.waiting,.state.quiet{background:#fff3df;color:#a96223}
+.state.error{background:#fff0f3;color:#be4963}
+.dailyText{margin-top:0;white-space:pre-wrap;user-select:text;overflow-wrap:anywhere;line-height:1.85}
+.dailyText button{float:right}
+.dailyTotal{color:#7554b7;font-weight:500;margin-top:8px;font-size:14px}
+.dailyGroup{border-top:1px solid var(--line);padding:16px 0 6px;margin-top:14px}
+.dailyGroup .measure{font-size:13px;color:#75698c;margin:5px 0}
+.dailyGroup .excerpt{background:#f7f3ff;border-radius:9px;padding:9px 12px;margin-top:9px}
+@media(max-width:900px){#stats button{padding:8px}#stats{gap:4px}#views button{padding:5px 10px}}
 .recollection{margin-top:12px;padding:16px 18px}
 .recollection b{font-size:12px;color:#7852b7;background:#f4efff;padding:3px 9px;border-radius:7px}
 .recollection .fixed{color:#976222;margin-left:8px}

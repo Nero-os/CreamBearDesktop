@@ -56,7 +56,7 @@ $('#yes').onclick=()=>{$('dialog').close();modalAction()};
 function go(id){
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('active',s.id===id));
   document.querySelectorAll('[data-tab]').forEach(s=>s.classList.toggle('active',s.dataset.tab===id));
-  if(id==='tasks') send('refresh');
+  if(id==='tasks') {drawTasks();send('refresh')}
   if(id==='chat') bottom();
   if(id==='diary') drawDiary();
   if(id==='memory') memories.open();
@@ -146,6 +146,9 @@ $('#composer').onsubmit=e=>{
   if(checking){toast('请等服务检查结束后再发送。');return}
   if(pending){send('cancel');return}
   const text=$('#text').value.trim();if(!text)return;
+  if(/^(开发日报|今日开发日报|监工日报|Codex 日报)[？?]?$/i.test(text)){
+    line(text,true);line(dailyText(dateKey()));$('#text').value='';return;
+  }
   if(!cfg.url || /^(codex\s*进度|监工报告)[？?]?$/i.test(text)){
     if(/codex|进度|监工|任务/i.test(text) && !text.startsWith('Codex 会话「')){
       line(text,true);line(report());$('#text').value='';return;
@@ -159,47 +162,7 @@ $('#composer').onsubmit=e=>{
   $('#text').value='';line(text,true);busy(true);send('chat',{text});
 };
 
-function state(r){
-  if(r.state==='started' && Date.now()-Date.parse(r.updated)>600000) return 'quiet';
-  return r.state;
-}
-const names={started:'近期有活动',complete:'本轮结束',stopped:'本轮中断',quiet:'暂无新记录',unknown:'状态未知'};
-function report(){
-  if(!cfg.monitor)return '本机监工已暂停。';
-  const r=tasks.find(t=>t.id===cfg.watch)||tasks[0];
-  return r ? r.title+' · '+names[state(r)]+'，最近记录于 '+stamp(r.updated)+'。' : '当前项目还没有可读的 Codex 会话。';
-}
-function drawTasks(){
-  const focus=tasks.find(t=>t.id===cfg.watch);
-  const newest=focus||tasks[0];
-  $('#summary').innerHTML='<i>'+icon('terminal')+'</i><div><b>Codex 监工</b><small></small></div><i>'+icon('arrow')+'</i>';
-  $('#summary small').textContent=!cfg.monitor?'已暂停 · 查看设置':newest?
-    (focus?'关注的会话':'最近会话')+' · '+names[state(newest)]+' · '+stamp(newest.updated):'查看本机任务与最近进度';
-  $('#project').textContent=cfg.project;$('#project').title=cfg.project;
-  $('#alerts').textContent=cfg.notify?'关闭通知':'开启通知';$('#alerts').disabled=!cfg.monitor;
-  $('#scanInfo').textContent=cfg.monitor?('最近检查 '+now()+' · 每 12 秒刷新 · 仅显示所选目录。'+
-        (cfg.watch?'只提醒关注的会话。':'关注后只提醒该会话。')):'已暂停读取，请在设置里开启。';
-  const host=$('#rows');host.replaceChildren();
-  if(!tasks.length){
-    const empty=add(host,'div','empty');add(empty,'i').innerHTML=icon('terminal');
-    add(empty,'span','',cfg.monitor?'这个目录下还没有可读的 Codex 会话':'监工已暂停');
-    button(empty,cfg.monitor?'选择其他目录':'打开设置',()=>cfg.monitor?send('choose'):go('settings'));
-  }
-  if(cfg.watch && !focus) button(host,'关注的会话暂不可见，取消关注',()=>send('watch',{id:''}));
-  for(const item of [...tasks].sort((a,b)=>Number(b===focus)-Number(a===focus))){
-    const row=add(host,'div','task'+(item===focus?' focus':''));const top=add(row,'div','row');
-    const title=add(top,'b','',item.title);title.title=item.title;
-    button(top,item===focus?'取消关注':'关注',()=>send('watch',{id:item===focus?'':item.id}));
-    const info=add(row,'div','stamp');add(info,'span','state '+state(item),names[state(item)]);
-    add(info,'span','',stamp(item.updated));add(info,'span','','#'+item.id.slice(-6));
-    if(cfg.url)button(info,'放入草稿',()=>{
-      const input=$('#text');
-      input.value+=(input.value?'\n':'')+'Codex 会话「'+item.title+'」 · '+names[state(item)]+' · '+stamp(item.updated)+'\n';
-      go('chat');input.focus();toast('已填入草稿，请核对后再发送');
-    }).style.marginLeft='auto';
-  }
-  if(tasks.length)add(host,'p','','根据本机日志估计活动状态。「本轮结束」只说明 Codex 结束了这轮回复，测试结果需在 Codex 中确认。');
-}
+// Local reports and task views live in watch.js.
 $('#refresh').onclick=()=>{send('refresh');toast('正在检查本机记录')};
 const moods=['😊','🥰','😐','😔','😴'];
 moods.forEach((m,i)=>button($('#moods'),m,()=>{mood=i;drawDiary()}));
@@ -291,7 +254,9 @@ function config(data){
     $('#port').value=data.ssh?.port||22;$('#apiPort').value=data.ssh?.apiPort||8642;
     showKey(data.ssh?.identity||'');formMode();
   }
+  if(cfg.project!==data.project || !data.monitor)tasks=[];
   cfg=data;
+  configureReports();
   memories.configure();
   $('#mode').textContent=cfg.url?(cfg.provider==='openclaw'?'OpenClaw':'Hermes'):'本地模式';$('#mode').classList.toggle('online',!!cfg.url);
   $('#greeting').textContent=greeting()+'，我在这儿陪你。 ✨\n'+
@@ -317,6 +282,9 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
     case 'identity':showKey(d.path);break;
     case 'probed':checkingCloud(false);$('#result').textContent=d.text;break;
     case 'shared':if(cfg.shareProgress)$('#syncState').textContent=d.text;break;
+    case 'delivery':
+      if(d.test)testing=false;
+      $('#deliveryStatus').textContent=d.text;configureReports();toast(d.text);break;
     case 'connected':checkingCloud(false);$('#token').value='';
       if(cfg.provider==='paired'){$('#pairResult').hidden=false;$('#pairResult').textContent=d.text}
       else $('#result').textContent=d.text;

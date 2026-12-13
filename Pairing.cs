@@ -41,6 +41,11 @@ internal sealed class Pairing(string root)
         return chat ? msg.GetProperty("text").GetString()! : "已通过专用 SSH 配对连接 Hermes。";
     }
 
+    public async Task Deliver(string kind,string eventId,object? counts,CancellationToken ct)
+    {
+        await Exchange(new {op="notify",@event=kind,eventId,counts},ct,false,45);
+    }
+
     public async Task<List<MemoryNote>> Memories(MemoryChange change,CancellationToken ct)
     {
         var msg=await Exchange(new {op="memory",action=change.Action,id=change.Id,rev=change.Rev,
@@ -49,10 +54,10 @@ internal sealed class Pairing(string root)
             ?? throw new InvalidDataException("记忆列表不完整，请刷新。");
     }
 
-    async Task<JsonElement> Exchange(object data,CancellationToken ct,bool chat)
+    async Task<JsonElement> Exchange(object data,CancellationToken ct,bool chat,int timeout=22)
     {
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(chat?175:22));
+        deadline.CancelAfter(TimeSpan.FromSeconds(chat?175:timeout));
         using var client=Process.Start(StartInfo()) ?? throw new InvalidDataException("无法启动 OpenSSH。");
         using var cancel=deadline.Token.Register(()=>{
             try { if(!client.HasExited) client.Kill(); }
@@ -85,7 +90,10 @@ internal sealed class Pairing(string root)
                 "duplicate" => "共享空间中已有相同的记忆，请刷新查看。",
                 "full" => "共享空间已满，请先整理记忆。",
                 "locked" => "记忆已锁定，请先解锁。",
-                "invalid" => "请求未被接受，请确认云端已升级至 0.4。",
+                "invalid" => "请求未被接受，请确认云端已升级至 0.5。",
+                "delivery_failed" => "微信发送失败，请检查 Hermes 微信默认会话及登录状态。",
+                "delivery_unknown" or "duplicate_alert" => "微信送达情况未知，请先检查手机，未自动重发。",
+                "alert_limit" => "微信提醒过于频繁，已限流。",
                 _ => "云端没有返回有效结果，请检查 Hermes 服务。"
             } : "云端接口检查失败。");
         return msg.Clone();

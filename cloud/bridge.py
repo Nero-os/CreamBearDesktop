@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
+import subprocess
 from contextlib import closing
 import sys
 import time
@@ -14,9 +15,12 @@ import time
 BASE = Path(__file__).resolve().parent
 STATUS = BASE / "status.json"
 API = BASE / "api.key"
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 NAME = "get_codex_status"
-STATES = ("started", "complete", "stopped", "unknown", "paused", "empty")
+STATES = ("started", "complete", "stopped", "unknown", "paused", "empty","error","waiting","quiet")
+ALERTS = dict(complete="本轮已结束，请在桌面查看成果。", stopped="本轮中断，请检查任务。", error="本轮报错，请检查任务。",
+              waiting="检测到待回复的问题，请打开 Codex 查看。", quiet="超过 10 分钟没有新记录，建议查看进度。",
+              test="微信提醒测试成功。", daily="今日开发简报")
 TOOL = {
     "name": NAME,
     "description": "查看奶油小熊桌面端关注的 Codex 会话或该项目最近一条会话的进度。只返回状态和时间。超过 3 分钟没有同步时，请明确说明数据已过期。结束不代表测试通过。",
@@ -125,12 +129,56 @@ def memory_tool(name,args):
         return {"status":"已提交，等待桌面确认"} if result["ok"] else result
     raise ValueError()
 
+def counters(data):
+    return {k:v for k in ("complete","stopped","error","changes","commands","failures")
+            if type(v:=data.get(k)) is int and 0<=v<=1000000}
+
+def notify(data):
+    # Only fixed messages to the configured Weixin home. Never accept a recipient,
+    # arbitrary message, command line, task title or path from the desktop.
+    kind=data.get("event")
+    event_id=data.get("eventId","")
+    if kind not in ALERTS or not re.fullmatch("[a-f0-9]{32}",event_id):
+        raise ValueError()
+    counts=counters(data.get("counts",{}))
+    text="奶油小熊 · Codex 监工\n"+ALERTS[kind]
+    if kind=="daily":
+        if len(counts)!=6:
+            raise ValueError()
+        text+="\n结束 {complete} 轮 · 中断 {stopped} 轮 · 报错 {error} 轮\n文件改动 {changes} 次 · 命令 {commands} 次，失败 {failures} 次".format(**counts)
+    now=int(time.time())
+    path=BASE/"alerts.sqlite3"
+    if path.is_symlink():
+        raise ValueError()
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS sent(id TEXT PRIMARY KEY, stamp INTEGER, delivered INTEGER)")
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM sent WHERE stamp<?",(now-172800,))
+        old=db.execute("SELECT delivered FROM sent WHERE id=?",(event_id,)).fetchone()
+        if old:
+            return dict(ok=bool(old[0]),code="duplicate_alert")
+        if db.execute("SELECT count(*) FROM sent WHERE stamp>?",(now-60,)).fetchone()[0]>=5:
+            return dict(ok=False,code="alert_limit")
+        db.execute("INSERT INTO sent VALUES(?,?,0)",(event_id,now))
+        db.commit()
+        try:
+            result=subprocess.run([str(Path.home()/".local/bin/hermes"),"send","--to","weixin","--file","-"],
+                input=text.encode("utf8"),capture_output=True,timeout=25)
+        except (OSError,subprocess.TimeoutExpired):
+            return dict(ok=False,code="delivery_unknown")
+        if result.returncode:
+            return dict(ok=False,code="delivery_failed")
+        db.execute("UPDATE sent SET delivered=1 WHERE id=?",(event_id,))
+    return dict(ok=True)
+
 def update(data):
     state = data.get("state")
     stamp = data.get("updated", 0)
     if state not in STATES or type(stamp) is not int or not 0 <= stamp <= time.time()+86400:
         raise ValueError()
     payload = dict(state=state, updated=stamp, synced=int(time.time()))
+    if state not in ("paused","empty") and "counts" in data:
+        payload["counts"]=counters(data["counts"])
     tmp = BASE / ("status-"+secrets.token_hex(8))
     tmp.write_text(json.dumps(payload), encoding="utf-8")
     os.replace(tmp, STATUS)
@@ -142,6 +190,7 @@ def status():
     data = json.loads(STATUS.read_text(encoding="utf-8"))
     now = time.time()
     states = dict(started="近期有活动", complete="本轮结束，测试结果未知", stopped="本轮中断",
+                  waiting="检测到提问，可能待回复",error="本轮报错",quiet="十分钟没有新记录，进度未知",
                   unknown="状态未知", paused="监工已暂停", empty="没有匹配的会话")
     state = states.get(data.get("state"), "状态未知")
     if data["state"]=="started" and now-data["updated"]>600:
@@ -149,6 +198,7 @@ def status():
     def utc(epoch):
         return dt.datetime.fromtimestamp(epoch,dt.timezone.utc).isoformat() if epoch else None
     return {"state": state, "last_event": utc(data["updated"]), "last_sync": utc(data["synced"]),
+            "turn_counts":data.get("counts",{}),
             "stale": now-data["synced"]>180}
 
 def rpc(msg):
@@ -210,6 +260,8 @@ def api(text=None, thread=None):
 
 def dispatch(data):
     op = data["op"]
+    if op=="notify":
+        return notify(data)
     if op=="memory":
         return memory(data)
     if op=="sync":

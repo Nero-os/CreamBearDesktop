@@ -2,8 +2,31 @@ from pathlib import Path
 import sys, unittest, tempfile, json, os, subprocess, time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"cloud"))
 import bridge, install
+from unittest.mock import patch
 
 class Pair(unittest.TestCase):
+    def test_traffic(self):
+        data=dict(op="notify",event="daily",eventId="a"*32,recipient="elsewhere",text="secret",
+                  counts=dict(complete=2,stopped=1,error=0,changes=5,commands=7,failures=2,private=12))
+        with patch("bridge.subprocess.run") as call:
+            call.return_value.returncode=0
+            for _ in range(2):
+                self.assertTrue(bridge.dispatch(data)["ok"])
+            call.assert_called_once()
+            args,kw=call.call_args
+            self.assertEqual(args[0][1:],["send","--to","weixin","--file","-"])
+            self.assertNotIn(b"secret",kw["input"])
+            self.assertIn("结束 2 轮",kw["input"].decode())
+            call.return_value.returncode=1
+            self.assertFalse(bridge.notify(dict(data,eventId="b"*32))["ok"])
+            with self.assertRaises(ValueError):
+                bridge.notify(dict(data,event="arbitrary"))
+        bridge.update(dict(state="waiting",updated=100,counts=data["counts"]))
+        self.assertNotIn("private",bridge.status()["turn_counts"])
+        self.assertIn("提问",bridge.status()["state"])
+        bridge.update(dict(state="paused",updated=0,counts=data["counts"]))
+        self.assertEqual(bridge.status()["turn_counts"],{})
+
     def setUp(self):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

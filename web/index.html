@@ -69,9 +69,14 @@
       </div>
     </section>
     <section id="tasks" class="panel">
-      <div class="row"><h1>Codex 监工</h1><button class="tool" id="refresh" title="刷新"><i data-icon="refresh"></i></button></div>
+        <div class="row"><h1>Codex 监工</h1><div class="end"><button class="small" id="alerts"></button><button class="tool" id="refresh" title="刷新"><i data-icon="refresh"></i></button></div></div>
       <div class="project"><i data-icon="folder"></i><span id="project"></span><button id="choose">切换目录</button></div>
-      <div class="row"><b>本地会话</b><button class="small" id="alerts"></button></div>
+        <div class="row boardNav"><div id="views"><button data-view="board">看板</button><button data-view="history">历史</button><button data-view="daily">日报</button></div>
+          <button class="small" id="reportSetup"><i data-icon="gear"></i>汇报设置</button></div>
+        <div id="stats"></div>
+        <div class="row filters" id="taskFilters"><input id="taskSearch" type="search" aria-label="搜索会话" placeholder="搜索会话名称">
+          <select id="taskFilter" aria-label="按状态筛选"><option value="all">全部状态</option><option value="attention">需要留意</option><option value="started">进行中</option><option value="complete">已结束</option><option value="stopped">已中断</option><option value="error">已报错</option><option value="waiting">可能待回复</option><option value="quiet">暂无新记录</option></select></div>
+        <div class="row" id="dayPicker" hidden><input type="date" aria-label="日报日期" id="reportDate"><button class="small" id="today">今天</button></div>
       <p id="scanInfo"></p><div id="rows"></div>
     </section>
     <section id="memory" class="panel">
@@ -103,7 +108,17 @@
       <div id="entries"></div>
     </section>
     <section id="settings" class="panel">
-      <div class="row"><h1>设置</h1><small>Cream Bear · 0.4.0</small></div>
+      <div class="row"><h1>设置</h1><small>Cream Bear · 0.5.0</small></div>
+      <div class="card" id="reportSettings">
+        <div class="row"><b>监工提醒与日报</b><button class="small" id="backBoard">查看看板</button></div>
+        <label class="row">只读查看本机 Codex 任务<input type="checkbox" id="monitor"></label>
+        <label class="row">Windows 桌面提醒<input type="checkbox" id="notify"></label>
+        <p>每 12 秒检查一次。任务结束、中断、报错、可能待回复或 10 分钟没有新记录时提醒。关注会话后只提醒该会话。</p>
+        <label class="row">微信提醒重要事件<input type="checkbox" id="wxAlert"></label>
+        <label class="row">每天 20 点向微信发送项目日报<input type="checkbox" id="wxDaily"></label>
+        <p>发送到 Hermes 的微信默认会话。事件只含状态，日报汇总当前项目全部可见会话的轮次、文件改动和命令次数。仅在小熊运行且监工开启时发送，20 点后打开可补发当天有记录的日报。</p>
+        <div class="row"><small id="deliveryStatus" role="status"></small><button class="small" id="testWeixin">测试微信</button></div>
+      </div>
       <div class="card" id="paired" hidden>
         <div class="row"><b>奶油小熊 · 腾讯云 Hermes</b><small id="pairedState">等待连接</small></div>
         <p>使用本机专用密钥连接，API 密钥留在云端。桌面聊天使用独立会话。</p>
@@ -136,11 +151,6 @@
         </details>
         <button type="button" id="disconnect" class="small" hidden>移除本机连接</button>
       </form>
-      <div class="card">
-        <label class="row">只读查看本机 Codex 任务<input type="checkbox" id="monitor"></label>
-        <label class="row">任务结束或中断时通知我<input type="checkbox" id="notify"></label>
-        <p>每 12 秒检查一次所选目录的会话。日记和任务原文仅保存在本机。</p>
-      </div>
     </section>
     <div id="toast" role="status"></div>
     <dialog><b id="question"></b><div class="end"><button class="small" id="no">取消</button><button class="primary" id="yes">确定</button></div></dialog>
@@ -158,5 +168,5 @@
     </dialog>
   </article>
 </main>
-<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="memory.js"></script>
+<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="memory.js"></script>
 </body></html>
