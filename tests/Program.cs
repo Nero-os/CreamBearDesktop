@@ -19,6 +19,7 @@ void Check(bool ok, string label)
 }
 var root = Directory.CreateTempSubdirectory("CreamBearTests-");
 try {
+    CompanionTests.Run(Check,root.FullName);
     var route=PetRoute.Plan(-260,-1920,-245,1,10)!;
     Check(route.Direction==-1 && route.Step(0)==0 && route.LeftAt(route.Step(10))==-380 &&
         PetRoute.Plan(10,0,19,1,10)==null,"pet turns at screen edges and stays on narrow screens");

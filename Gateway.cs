@@ -102,6 +102,7 @@ internal sealed class Profile
     public bool DailyBrief { get; set; }
     public string LastBriefDay { get; set; } = "";
     public bool PetIdle { get; set; } = true;
+    public CompanionOptions Companion { get; set; } = new();
     public bool PetGaze { get; set; } = true;
     public bool PetRoutine { get; set; } = true;
     public bool PetRoam { get; set; } = true;

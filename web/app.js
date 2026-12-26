@@ -2,6 +2,9 @@
 const $=s=>document.querySelector(s);
 const send=(type, data={})=>window.chrome.webview.postMessage({type,...data});
 const glyphs={
+  leaf:'M20.5 3C17 5 10 2 5 8c-4 5-.5 12 5.5 12C18 20 22 13 20.5 3ZM3 22q5-8 12-12',
+  shield:'M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 12l3 3 5-6',
+  cup:'M3 8h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6ZM17 9h2a3 3 0 1 1 0 6h-2M6 2v2M10 2v2M14 2v2M3 22h15',
   mic:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6',
   wave:'M3 10v4M7 6v12M12 3v18M17 7v10M21 10v4',
   screen:'M3 4h18v13H3zM12 17v4M8 21h8M7 10V8h2m6 5h2v-2',
@@ -52,6 +55,11 @@ function toast(text){
   $('#toast').textContent=text;$('#toast').classList.add('show');clearTimeout(timeout);
   timeout=setTimeout(()=>$('#toast').classList.remove('show'),3200);
 }
+function petMessage(text){
+  $('#petLabel').textContent=text;$('#petLabel').classList.add('show');clearTimeout(petTimeout);
+  petTimeout=setTimeout(()=>{$('#petLabel').classList.remove('show');$('#petLabel').textContent='双击我回到小屋'},4500);
+  if(!pet)toast(text);
+}
 function confirmAction(text,fn){
   $('#question').textContent=text;modalAction=fn;$('dialog').showModal();
 }
@@ -65,6 +73,7 @@ function go(id){
   if(id==='chat') bottom();
   if(id==='diary') drawDiary();
   if(id==='memory') memories.open();
+  if(id==='companion')companion.draw();
 }
 document.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>go(el.dataset.tab));
 document.querySelectorAll('.drag').forEach(el=>el.onmousedown=e=>{
@@ -257,6 +266,7 @@ function config(data){
   }
   if(cfg.project!==data.project || !data.monitor)tasks=[];
   cfg=data;
+  companion.configure();
   life.config();
   configureReports();
   memories.configure();
@@ -273,17 +283,23 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
     case 'init':journal=JSON.parse(d.journal);history=JSON.parse(d.history);memories.init(d.memories);drawDiary();drawChat();break;
     case 'memory':memories.receive(d);break;
     case 'config':config(d);break;
-    case 'tasks':tasks=d.rows;drawTasks();life.tasks();break;
+    case 'tasks':tasks=d.rows;drawTasks();life.tasks();companion.draw();break;
+    case 'presence':companion.presence(d.status);break;
+    case 'inbox':companion.inbox(d);break;
+    case 'discardAttachment':media.release();break;
     case 'pet':media.stop();pet=d.pet;document.body.classList.toggle('pet',pet);life.mode();if(!pet)bottom();break;
     case 'walk':life.walk(d);break;
     case 'perch':life.perch(d.perched);break;
     case 'dropped':life.drop();break;
     case 'navigate':go(d.tab);break;
     case 'clear':media.stop();media.release();history=[];drawChat();break;
-    case 'alert':
-      $('#petLabel').textContent=d.text;$('#petLabel').classList.add('show');clearTimeout(petTimeout);
-      petTimeout=setTimeout(()=>{$('#petLabel').classList.remove('show');$('#petLabel').textContent='双击我回到小屋'},4500);
-      toast(d.text);break;
+    case 'greeting':
+      if(!sleeping&&!pending&&!window.voiceActive&&!window.companionQuiet){
+        if(cfg.petIdle)motion(d.act,true);
+        petMessage(d.text);
+      }
+      break;
+    case 'alert':petMessage(d.text);break;
     case 'identity':showKey(d.path);break;
     case 'probed':checkingCloud(false);$('#result').textContent=d.text;break;
     case 'shared':if(cfg.shareProgress)$('#syncState').textContent=d.text;break;
@@ -296,6 +312,7 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
       motion('nod');break;
     case 'reply':media.release();busy(false);line(d.text,false,'奶油小熊');break;
     case 'error':
+      if(d.action==='companion'){companion.error(d.text);break}
       if(media.error(d))break;
       if(d.action==='memory')memories.error(d.text);
       else if(d.action==='pair'){checkingCloud(false);$('#pairResult').hidden=false;$('#pairResult').textContent=d.text}

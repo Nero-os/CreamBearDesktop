@@ -27,9 +27,9 @@ const life=(()=>{
   function stop(){if(signals.walking)send('halt')}
   function title(){
     const phase=bearClock(new Date());
-    document.body.classList.toggle('thinking',(pending||working)&&!held&&!sleeping&&Date.now()>=until);
+    document.body.classList.toggle('thinking',(pending||working&&!window.companionQuiet)&&!held&&!sleeping&&Date.now()>=until);
     const text=held?'被拎起来啦':sleeping?(autoRest==='nap'?'午休中':'睡梦中'):
-      signals.walking?'散步中':window.voiceActive&&!pending?'语音中':Date.now()<until?notice:pending?'想一想…':working?'陪你工作':
+      signals.walking?'散步中':window.voiceActive&&!pending?'语音中':Date.now()<until?notice:pending?'想一想…':window.companionQuiet?'安静陪伴':working?'陪你工作':
       perched?'趴一会儿':phase.sleepy&&cfg.petRoutine?'有点困啦':'悠闲中';
     if($('#lifeText').textContent!==text)$('#lifeText').textContent=text;
     $('#petSleep').textContent=sleeping?'叫醒我':'打个盹';
@@ -172,7 +172,7 @@ const life=(()=>{
     const previous=lastTask;
     lastTask=t;
     if(autoRest&&working){autoRest='';motion('wake',true)}
-    if(t&&previous&&t.id===previous.id&&t.state!==previous.state&&!sleeping&&!held&&!pending){
+    if(t&&previous&&t.id===previous.id&&t.state!==previous.state&&!sleeping&&!held&&!pending&&!window.companionQuiet){
       const act={started:'think',waiting:'puzzled',complete:'proud',error:'sad',stopped:'sad',quiet:'look'}[t.state];
       if(act)motion(act,true);
     }
@@ -192,7 +192,7 @@ const life=(()=>{
     if(cfg.petRoutine&&phase.rest&&!working&&now>stayAwake&&now-activityAt>120000){
       autoRest=phase.rest;motion('sleep',true);return;
     }
-    if(!cfg.petIdle||now-activityAt<9000||signals.walking)return;
+    if(window.companionQuiet||!cfg.petIdle||now-activityAt<9000||signals.walking)return;
     if(pet&&!perched&&cfg.petRoam&&!working&&now>=nextWalk&&!scene.matches(':hover')){
       nextWalk=now+60000;send('walk',{automatic:true});return;
     }

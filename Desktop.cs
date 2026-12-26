@@ -13,6 +13,11 @@ internal sealed class Desktop : Window
     readonly CodexWatch codex = new(Environment.GetEnvironmentVariable("CODEX_HOME") ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex"));
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(12) };
+    readonly DispatcherTimer presenceTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+    readonly Companion companion = new();
+    bool hiddenForApp;
+    string alertPage="tasks";
+    string? attachmentPermission;
     readonly Forms.NotifyIcon tray = new();
     readonly string? preview;
     Profile profile = new();
@@ -75,11 +80,12 @@ internal sealed class Desktop : Window
         Loaded += Start;
         Closed += (_,_) => {
             StopWalk();
-            closed = true; lifetime.Cancel(); timer.Stop(); sending?.Cancel(); tray.Dispose(); browser.Dispose();
+            closed = true; lifetime.Cancel(); timer.Stop(); presenceTimer.Stop(); sending?.Cancel(); tray.Dispose(); browser.Dispose();
             voice.Stop();
         };
         PreviewKeyDown += (_,e) => { if (pet && e.Key == Key.Escape) TogglePet(); };
         timer.Tick += async (_,_) => await Scan();
+        presenceTimer.Tick += (_,_) => UpdateCompanion();
     }
 
     async void Start(object sender, RoutedEventArgs e)
@@ -95,9 +101,12 @@ internal sealed class Desktop : Window
                 tray.ContextMenuStrip = new Forms.ContextMenuStrip();
                 tray.ContextMenuStrip.Items.Add("打开奶油小熊",null,(_,_) => Restore());
                 tray.ContextMenuStrip.Items.Add("切换桌宠",null,(_,_) => TogglePet());
+                tray.ContextMenuStrip.Items.Add("打开陪伴中心",null,(_,_) => { Restore(); Post(new {type="navigate",tab="companion"}); });
+                tray.ContextMenuStrip.Items.Add("专注 25 分钟",null,(_,_) => SetFocus(25));
+                tray.ContextMenuStrip.Items.Add("结束手动专注",null,(_,_) => SetFocus(0));
                 tray.ContextMenuStrip.Items.Add("退出",null,(_,_) => Close());
                 tray.DoubleClick += (_,_) => Restore();
-                tray.BalloonTipClicked += (_,_) => { Restore(); Post(new {type="navigate", tab="tasks"}); };
+                tray.BalloonTipClicked += (_,_) => { Restore(); Post(new {type="navigate", tab=alertPage}); };
                 tray.Visible = true;
             }
             var env = await CoreWebView2Environment.CreateAsync(null,Path.Combine(root,"WebView"));
@@ -141,6 +150,7 @@ internal sealed class Desktop : Window
     void TogglePet()
     {
         StopWalk();
+        if(hiddenForApp){hiddenForApp=false;Show();}
         WindowState = WindowState.Normal;
         if (!pet)
         {
@@ -160,6 +170,7 @@ internal sealed class Desktop : Window
         pet = !pet;
         Topmost = pet;
         Post(new {type="pet", pet});
+        if(preview==null)UpdateCompanion(force:true);
     }
 
     Rect WorkArea()
@@ -195,7 +206,8 @@ internal sealed class Desktop : Window
 
     void BeginWalk(bool automatic)
     {
-        if(!pet || perched || route!=null || WindowState!=WindowState.Normal ||
+        if(!pet || hiddenForApp || perched || route!=null || WindowState!=WindowState.Normal ||
+            (automatic && companion.Status.Quiet) ||
             (automatic && (!profile.PetRoam || !profile.PetIdle || IsMouseOver)))return;
         var a=preview==null?WorkArea():new Rect(-5010,Top,800,Height);
         if(automatic && Math.Abs(a.Bottom-Height-Top)>30)return;
@@ -217,9 +229,79 @@ internal sealed class Desktop : Window
     }
 
     void Sync() => Post(new {type="config", profile.Cloud.Url,profile.Cloud.Agent,profile.Cloud.Provider,profile.Cloud.Ssh,profile.Monitor,
+        profile.Companion,
         profile.Notify,profile.Project,profile.Watch,profile.ShareProgress,profile.WeixinAlerts,profile.DailyBrief,
         profile.PetIdle,profile.PetGaze,profile.PetRoutine,profile.PetRoam,profile.Weather,
         canPair=pair.Available || preview!=null});
+
+    void SetFocus(int minutes)
+    {
+        companion.Focus(DateTimeOffset.Now,minutes);
+        UpdateCompanion(force:true);
+    }
+
+    void ShowReminder(string title,string text,string page,string? brief=null)
+    {
+        if(preview!=null || closed)return;
+        alertPage=page;
+        tray.ShowBalloonTip(5000,title,text,Forms.ToolTipIcon.Info);
+        Post(new {type="alert",text=brief??text});
+    }
+
+    void Inbox() => Post(new {type="inbox",companion.Deferred,items=companion.Inbox});
+
+    void UpdateCompanion(bool force=false, Presence? demo=null)
+    {
+        if(closed)return;
+        var previousStatus=companion.Status;
+        var sample=preview!=null ? demo??new Presence() : WindowsPresence.Read(profile.Companion);
+        bool rest=companion.Tick(profile.Companion,sample,DateTimeOffset.Now);
+        var status=companion.Status;
+        if(status.Quiet && route!=null)StopWalk();
+        if(pet && status.Tuck!=hiddenForApp)
+        {
+            hiddenForApp=status.Tuck;
+            if(hiddenForApp)Hide();
+            else
+            {
+                ShowActivated=false;
+                Show();
+                ShowActivated=preview==null;
+            }
+        }
+        if(force || status!=previousStatus)Post(new {type="presence",status});
+        var count=companion.TakeDigest();
+        if(count>0)
+        {
+            Inbox();
+            ShowReminder("奶油小熊 · 陪伴",$"刚才有 {count} 条 Codex 动态，点这里查看汇总。","companion");
+        }
+        else if(rest)ShowReminder("奶油小熊 · 休息一下","陪你忙了一阵，伸个懒腰、看看远处吧。","companion");
+        else if(!status.Quiet && !force && preview==null)
+        {
+            if(previousStatus.FocusMinutes>0 && status.FocusMinutes==0)
+                Post(new {type="greeting",text="专注结束啦，伸个懒腰吧。",act="stretch"});
+            else if(previousStatus.IdleMinutes>=5 && status.IdleMinutes==0)
+                Post(new {type="greeting",text="欢迎回来，我还在这儿。",act="smile"});
+        }
+    }
+
+    void UpdateOptions(CompanionOptions options)
+    {
+        options.Validate();
+        var old=profile.Companion;
+        profile.Companion=options;
+        try {profile.Save(FileName);}
+        catch {profile.Companion=old;throw;}
+        if(!options.Mic){voice.Stop();Post(new {type="micOff"});}
+        if(attachmentPermission!=null && !options.Allows(attachmentPermission))
+        {
+            attachment=null;attachmentPermission=null;
+            Post(new {type="discardAttachment"});
+        }
+        Sync();
+        UpdateCompanion(force:true);
+    }
 
     async Task Deliver(string kind,object? counts=null)
     {
@@ -284,6 +366,8 @@ internal sealed class Desktop : Window
             var rows = profile.Monitor ? await Task.Run(() => codex.Read(project,pollTime)) : [];
             if (closed || project != profile.Project) return;
             if (!profile.Monitor) rows = [];
+            if(profile.Notify)UpdateCompanion();
+            bool changed=false;
             foreach (var r in rows)
             {
                 if (profile.Watch!="" && profile.Watch!=r.Id) continue;
@@ -295,11 +379,13 @@ internal sealed class Desktop : Window
                         "complete"=>"本轮已结束","stopped"=>"本轮中断","error"=>"本轮报错",
                         "waiting"=>"可能有待回复的问题",_=>"已 10 分钟没有新记录"
                     };
-                    tray.ShowBalloonTip(5000,"奶油小熊 · Codex",r.Title + " · " + note,Forms.ToolTipIcon.Info);
-                    Post(new {type="alert", text=note});
+                    companion.Remember(DateTimeOffset.Now,r.Title,note);
+                    changed=true;
+                    if(!companion.Status.Quiet)ShowReminder("奶油小熊 · Codex",r.Title + " · " + note,"tasks",note);
                 }
             }
             lastPoll = profile.Monitor ? pollTime : null;
+            if(changed)Inbox();
             previous = rows.ToDictionary(r => r.Id);
             Post(new {type="tasks",rows});
             _ = Share(rows);
@@ -323,11 +409,14 @@ internal sealed class Desktop : Window
             {
                 case "ready":
                     voice.Stop();
-                    attachment=null;
+                    attachment=null;attachmentPermission=null;
                     voice.List();
                     Sync();
                     Post(new {type="init",profile.Journal,profile.History,profile.Memories});
+                    UpdateCompanion(force:true);
+                    Inbox();
                     if (preview != null) { await Preview(); break; }
+                    presenceTimer.Start();
                     timer.Start();
                     if (Environment.GetCommandLineArgs().Contains("--pair") && pair.Available &&
                         profile.Cloud.Url=="" && !File.Exists(Path.Combine(root,"pair","activated")))
@@ -344,6 +433,12 @@ internal sealed class Desktop : Window
                         catch { Post(new {type="notice",text="配对未完成，请打开设置重新验证。"}); }
                     }
                     await Scan(); break;
+                case "companion":
+                    UpdateOptions(msg.GetProperty("options").Deserialize<CompanionOptions>(JsonSerializerOptions.Web)
+                        ?? throw new InvalidDataException("请检查陪伴设置。"));
+                    break;
+                case "focus": SetFocus(msg.GetProperty("minutes").GetInt32());break;
+                case "clearInbox": companion.Clear();Inbox();break;
                 case "min": WindowState = WindowState.Minimized; break;
                 case "quit": Close(); break;
                 case "drag": if (Mouse.LeftButton == MouseButtonState.Pressed) DragMove(); break;
@@ -371,6 +466,7 @@ internal sealed class Desktop : Window
                     var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "选择 Codex 项目目录" };
                     if (dialog.ShowDialog(this) == true)
                     {
+                        companion.Clear();Inbox();
                         profile.Project = dialog.FolderName;
                         profile.Watch = ""; previous.Clear(); lastPoll = null; profile.Save(FileName); Sync(); await Scan();
                     }
@@ -382,6 +478,7 @@ internal sealed class Desktop : Window
                     profile.Save(FileName); Sync(); nextPush=default; await Scan(); break;
                 case "preferences":
                     profile.Notify = Flag("notify"); profile.Monitor = Flag("monitor");
+                    if(!profile.Notify || !profile.Monitor){companion.Clear();Inbox();}
                     profile.Save(FileName); Sync(); await Scan(); break;
                 case "reports":
                     if(profile.Cloud.Provider!="paired" || preview!=null)break;
@@ -464,6 +561,7 @@ internal sealed class Desktop : Window
                     }
                     break;
                 case "listen":
+                    if(!profile.Companion.Mic)throw new InvalidDataException("麦克风已在权限中心关闭。");
                     if(preview!=null || pet || !IsActive || WindowState==WindowState.Minimized)
                         throw new InvalidDataException("请在聊天窗口前台开启麦克风。");
                     voice.Listen(Get("ticket"),Flag("wake"));break;
@@ -473,9 +571,10 @@ internal sealed class Desktop : Window
                     var audio=await Voice.Render(Get("text"),Get("voice"),Get("style"),msg.GetProperty("speed").GetInt32());
                     Post(new {type="audio",ticket=Get("ticket"),audio=Convert.ToBase64String(audio)});
                     break;
-                case "release":attachment=null;break;
+                case "release":attachment=null;attachmentPermission=null;break;
                 case "attach":
                 case "screen":
+                    if(!profile.Companion.Allows(action))throw new InvalidDataException("此功能已在权限中心关闭。");
                     if(preview!=null || sending!=null || pet || !IsActive)break;
                     Attachment picked;
                     if(action=="attach")
@@ -485,7 +584,8 @@ internal sealed class Desktop : Window
                             Title="添加图片或文本文件"
                         };
                         if(chooser.ShowDialog(this)!=true)break;
-                        picked=await Task.Run(()=>Attachment.Read(chooser.FileName));
+                        var path=chooser.FileName;
+                        picked=await Task.Run(()=>Attachment.Read(path));
                     }
                     else
                     {
@@ -495,12 +595,13 @@ internal sealed class Desktop : Window
                         try
                         {
                             await Task.Delay(300,lifetime.Token);
-                            if(!IsActive)throw new InvalidDataException("窗口失去焦点，截图已取消。");
+                            if(!IsActive || !profile.Companion.Screen)throw new InvalidDataException("截图已取消。");
                             picked=Attachment.Screen(bounds);
                         }
                         finally {Opacity=1;}
                     }
-                    attachment=picked;
+                    if(!profile.Companion.Allows(action))break;
+                    attachment=picked;attachmentPermission=action;
                     Post(new {type="attachment",picked.Id,picked.Name,picked.Text,picked.Image});
                     break;
                 case "extract":
@@ -576,9 +677,30 @@ internal sealed class Desktop : Window
             File.AppendAllText(log,"\nsynthetic wake and dictation: "+recognized);
         }
         catch(Exception e){File.AppendAllText(log,"\nmedia check: "+e);}
-        foreach (string name in new[]{"chat","attachment","tasks","daily","memory","diary","settings","life","pet","perched","perchMenu"})
+        foreach (string name in new[]{"chat","attachment","companion","permissions","tasks","daily","memory","diary","settings","life","pet","perched","perchMenu"})
         {
-            if (name == "pet") TogglePet();
+            if (name == "pet")
+            {
+                TogglePet();
+                profile.Companion=new(){Apps=true};
+                UpdateCompanion(true,new("demo",true,0));
+                var tucked=hiddenForApp&&!IsVisible;
+                profile.Companion=new();
+                UpdateCompanion(true);
+                File.AppendAllText(log,"\n"+JsonSerializer.Serialize(new {tucked,returned=IsVisible&&!hiddenForApp&&pet}));
+            }
+            else if(name=="companion")
+            {
+                profile.Notify=true;
+                profile.Companion=new(){Apps=true,Idle=true,BreakMinutes=45,Slots=[new("午间休息",750,810,true)]};
+                Sync();
+                companion.Focus(time,25);
+                UpdateCompanion(true,new("Code",false,15));
+                companion.Remember(time,"奶油小熊 · 调整日报排版","可能有待回复的问题");
+                Inbox();
+                Post(new {type="navigate",tab=name});
+            }
+            else if(name=="permissions")await Core.ExecuteScriptAsync("$('#privacy').click()");
             else if(name=="attachment")
             {
                 var image=Attachment.Read(Path.Combine(AppContext.BaseDirectory,"web","avatar.png"));
@@ -599,6 +721,36 @@ internal sealed class Desktop : Window
             await Task.Delay(500);
             using var stream = File.Create(Path.Combine(root,name+".png"));
             await Core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+            if(name=="permissions")
+            {
+                var controls=await Core.ExecuteScriptAsync("""
+                    (()=>{
+                      const center=$('#privacyDialog').open && $('#allowApps').checked && $('#breakMinutes').value==='45';
+                      const focused=!$('#focusEnd').hidden && $('#feedList').children.length===1;
+                      const context=$('#appSense b').textContent==='Code' && $('#taskSense b').textContent.includes('待回复');
+                      $('#allowMic').click();$('#privacyDone').click();
+                      return {center,focused,context};
+                    })()
+                    """);
+                await Task.Delay(250);
+                var blocked=await Core.ExecuteScriptAsync("""
+                    (()=>{
+                      $('#mic').click();
+                      const blocked=$('#privacyDialog').open && !$('#allowMic').checked;
+                      $('#privacyDone').click();
+                      $('#focusEnd').click();
+                      $('#newSlot').click();$('#slotName').value='晚间测试';
+                      $('#slotStart').value='23:30';$('#slotEnd').value='06:00';$('#slotEditor').requestSubmit();
+                      return blocked;
+                    })()
+                    """);
+                await Task.Delay(300);
+                var added=await Core.ExecuteScriptAsync("$('#slotList').textContent.includes('次日 06:00') && !$('#focusStart').hidden");
+                File.AppendAllText(log,"\n"+controls+"\nmic blocked: "+blocked+", overnight: "+added);
+                profile.Companion=new();
+                profile.Notify=false;
+                companion.Clear();Inbox();Sync();UpdateCompanion(true);
+            }
             if(name=="attachment")
             {
                 var result=await Core.ExecuteScriptAsync("""

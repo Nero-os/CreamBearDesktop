@@ -27,8 +27,13 @@ const media=(()=>{
     if(file.image)$('#filePreview').src='data:image/jpeg;base64,'+file.image;
     fileView();dialog.showModal();
   }
-  $('#attach').onclick=()=>{stop();send('attach')};
+  function allowed(key){
+    if(cfg.companion?.[key]!==false)return true;
+    stop();companion.open();return false;
+  }
+  $('#attach').onclick=()=>{if(allowed('files')){stop();send('attach')}};
   $('#screen').onclick=()=>{
+    if(!allowed('screen'))return;
     stop();
     confirmAction('临时隐藏小熊，截取小熊所在的整块屏幕一次？截图会先在本机预览，点击发送才会上传。',()=>send('screen'));
   };
@@ -69,7 +74,7 @@ const media=(()=>{
   }
   pace.oninput=()=>$('#paceText').textContent=pace.value+'%';pace.oninput();
   let sequence=0,mode='',stage='',timer,context,source,analyser,level=0,buffer;
-  let chunks=[],style='',automatic=false;
+  let chunks=[],style='',automatic=false,autoRead=false;
   function state(next,label){
     stage=next;
     window.voiceActive=!!stage;
@@ -87,7 +92,7 @@ const media=(()=>{
     if(stage==='speak')window.endSpeech();
     sequence++;clearTimeout(timer);chunks=[];
     if(mode)send('mute');
-    mode='';automatic=false;
+    mode='';automatic=false;autoRead=false;
     if(source){source.onended=null;source.stop();source.disconnect();source=null}
     if(analyser)analyser.disconnect();
     analyser=null;level=0;
@@ -110,8 +115,9 @@ const media=(()=>{
     if(sleeping)motion('wake');
     listen(call&&wake.checked);
   }
-  $('#mic').onclick=()=>confirmAction('用本机麦克风听写一句中文？识别结果只填入草稿，由你决定是否发送。',()=>start(false));
+  $('#mic').onclick=()=>allowed('mic')&&confirmAction('用本机麦克风听写一句中文？识别结果只填入草稿，由你决定是否发送。',()=>start(false));
   $('#call').onclick=()=>{
+    if(!allowed('mic'))return;
     if(file||input.value.trim()){toast('请先处理当前草稿或附件。');return}
     confirmAction((cfg.url?'将通过当前网关逐句自动发送识别文字，云端可能执行工具并产生费用。':'本地模式仅响应固定口令，其他内容保留为草稿。')+
       '录音在本机识别。'+(wake.checked?'每轮请先说「小熊小熊」，等提示后再说话。':'')+'开启语音对话？',()=>start(true));
@@ -200,8 +206,8 @@ const media=(()=>{
   $('#sample').onclick=()=>{stop();say('你好呀，我是奶油小熊！今天也来陪你一起工作。')};
   $('#speak').addEventListener('click',()=>{if(reading)unlock()});
   function answer(text){
-    if(mode!=='call'&&!reading)return;
-    if(mode!=='call')stop();
+    if(mode!=='call'&&(!reading||window.companionQuiet))return;
+    if(mode!=='call'){stop();autoRead=true}
     say(text);
   }
   function busy(value){
@@ -248,5 +254,5 @@ const media=(()=>{
       case 'audio':play(d);break;
     }
   });
-  return {stop,submit,busy,answer,error,release};
+  return {stop,submit,busy,answer,error,release,hush(){if(autoRead)stop()}};
 })();

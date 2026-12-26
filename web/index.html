@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-src 'none'">
 <title>奶油小熊</title><link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="companion.css">
 </head><body>
 <main>
   <aside id="scene">
@@ -43,6 +44,7 @@
       <nav>
         <button data-tab="chat" class="active"><i data-icon="chat"></i>聊天</button>
         <button data-tab="tasks"><i data-icon="terminal"></i>监工</button>
+        <button data-tab="companion"><i data-icon="leaf"></i>陪伴<span id="quietDot" hidden></span></button>
         <button data-tab="memory"><i data-icon="heart"></i>记忆</button>
         <button data-tab="diary"><i data-icon="book"></i>日记</button>
       </nav>
@@ -135,8 +137,42 @@
       </form>
       <div id="entries"></div>
     </section>
+    <section id="companion" class="panel">
+      <div class="row"><h1>陪伴</h1><button id="privacy" class="small"><i data-icon="shield"></i>权限中心</button></div>
+      <div id="presenceCard">
+        <div class="sceneCopy">
+          <div class="localTime"><span id="localClock"></span><span id="focusBadge"></span></div>
+          <h2 id="presenceTitle">我在这里陪你</h2>
+          <div id="presenceDetail" aria-live="polite"></div>
+          <div id="focusButtons">
+            <button id="focusStart"><i data-icon="moon"></i>专注 25 分钟</button>
+            <button id="focusHour">1 小时</button>
+            <button id="focusEnd" hidden>结束专注</button>
+          </div>
+        </div>
+        <div class="littleClock" aria-hidden="true">
+          <div class="dial"><i></i><i></i><span>♥</span></div>
+          <span class="sparkLeft">✦</span><span class="sparkRight">✧</span>
+        </div>
+      </div>
+      <div class="senses">
+        <button id="appSense"><span><i data-icon="screen"></i>前台应用</span><b></b><small></small></button>
+        <button id="idleSense"><span><i data-icon="cup"></i>活动状态</span><b></b><small></small></button>
+        <button id="taskSense"><span><i data-icon="terminal"></i>Codex</span><b></b><small></small></button>
+      </div>
+      <div class="card" id="quietPlan">
+        <div class="row"><b>免打扰时段</b><button id="newSlot" class="small"><i data-icon="plus"></i>添加时段</button></div>
+        <div id="slotList"></div>
+        <p>按本机时间执行。静音时暂停桌面提醒、自动朗读和散步，微信设置保持不变。</p>
+      </div>
+      <div class="card" id="localFeed">
+        <div class="row"><b>提醒记录 <span id="feedCount"></span></b><button class="small" id="feedAction"></button></div>
+        <p id="feedHint"></p><div id="feedList"></div>
+      </div>
+    </section>
     <section id="settings" class="panel">
-      <div class="row"><h1>设置</h1><small>Cream Bear · 0.7.0</small></div>
+      <div class="row"><h1>设置</h1><small>Cream Bear · 0.8.0</small></div>
+      <button id="privacyLink" class="summary"><i data-icon="shield"></i><span><b>陪伴与权限</b><small>前台应用、空闲时间、麦克风、截图与文件</small></span><i data-icon="arrow"></i></button>
       <div class="card" id="voiceSettings">
         <div class="row"><b>小熊的声音</b><button class="small" id="sample"><i data-icon="audio"></i>试听</button></div>
         <label class="row">本机语音<select id="speaker"></select></label>
@@ -200,6 +236,41 @@
     </section>
     <div id="toast" role="status"></div>
     <dialog><b id="question"></b><div class="end"><button class="small" id="no">取消</button><button class="primary" id="yes">确定</button></div></dialog>
+    <dialog id="privacyDialog" class="companionDialog">
+      <div class="row"><h1>权限中心</h1><button class="tool" id="closePrivacy" title="关闭"><i data-icon="x"></i></button></div>
+      <p>修改立即生效。应用和空闲信息只用于本机判断，不保存活动历史，也不发往云端。</p>
+      <div class="privacyTitle">自动感知</div>
+      <label><span>前台应用与全屏状态<small>每 4 秒检查进程名和窗口大小，不读取窗口标题或内容</small></span><input type="checkbox" id="allowApps"></label>
+      <div class="subRules" id="appRules" hidden>
+        <label>全屏、游戏和会议应用自动静音并收起桌宠<input type="checkbox" id="autoQuiet"></label>
+        <label>使用编程工具时也静音<input type="checkbox" id="quietCoding"></label>
+        <small>根据常见进程名估计，无法确认是否正在通话。浏览器会议可手动专注。</small>
+      </div>
+      <label><span>电脑空闲时长<small>只读距上次操作的秒数，离开 5 分钟后暂缓桌面提醒</small></span><input type="checkbox" id="allowIdle"></label>
+      <label class="subRules" id="restRule" hidden>累计活跃多久提醒我休息<select id="breakMinutes">
+        <option value="0">关闭</option><option value="30">30 分钟</option><option value="45">45 分钟</option><option value="60">60 分钟</option><option value="90">90 分钟</option>
+      </select></label>
+      <div class="privacyTitle">仅在你操作时使用</div>
+      <label><span>麦克风<small>每次听写或开启语音对话前确认</small></span><input type="checkbox" id="allowMic"></label>
+      <label><span>屏幕截图<small>每次确认后仅截一张，先预览再发送</small></span><input type="checkbox" id="allowScreen"></label>
+      <label><span>聊天文件<small>只读你选中的图片和文本文件</small></span><input type="checkbox" id="allowFiles"></label>
+      <button id="monitorLink" class="row">Codex 日志与提醒 <span></span></button>
+      <small>关闭截图或文件权限会移除相应的待发附件。已发消息不会撤回。</small>
+      <div class="end"><button class="small" id="disableSensing">关闭自动感知</button><button class="primary" id="privacyDone">完成</button></div>
+    </dialog>
+    <dialog id="slotDialog" class="companionDialog">
+      <form id="slotEditor">
+        <h1 id="slotTitle">添加免打扰时段</h1>
+        <label>名称<input id="slotName" maxlength="25" placeholder="例如，午休或每周例会" required></label>
+        <div class="pair">
+          <label>开始时间<input id="slotStart" type="time" required></label>
+          <label>结束时间<input id="slotEnd" type="time" required></label>
+        </div>
+        <label>重复<select id="slotDays"><option value="daily">每天</option><option value="weekdays">周一至周五</option></select></label>
+        <p id="slotHint">结束时间早于开始时间时，延续至次日。</p>
+        <div class="end"><button type="button" class="small" id="slotCancel">取消</button><button class="primary">保存时段</button></div>
+      </form>
+    </dialog>
     <dialog id="fileDialog">
       <div class="row"><b id="fileName"></b><button id="discard" class="tool" title="取消附件"><i data-icon="x"></i></button></div>
       <img id="filePreview" alt="待发送图片预览">
@@ -222,5 +293,5 @@
     </dialog>
   </article>
 </main>
-<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="memory.js"></script>
+<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="companion.js"></script><script src="memory.js"></script>
 </body></html>
