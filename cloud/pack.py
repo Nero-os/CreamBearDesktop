@@ -10,7 +10,9 @@ bridge = (base/"bridge.py").read_text(encoding="utf8")
 install = (base/"install.py").read_text(encoding="utf8")
 compile(bridge,"bridge.py","exec")
 assert "'''" not in bridge
-content = install + "\nsource = r'''"+bridge+"'''\ninstall("+repr(pub)+",source)\n"
+notice = (base.parent/"LICENSE").read_text(encoding="utf8")
+content = "".join("# "+line+"\n" for line in notice.splitlines())
+content += install + "\nsource = r'''"+bridge+"'''\ninstall("+repr(pub)+",source)\n"
 compile(content,"payload","exec")
 out = base.parent/"dist"/"Pair-Hermes.txt"
 out.parent.mkdir(exist_ok=True)

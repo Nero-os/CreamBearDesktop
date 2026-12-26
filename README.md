@@ -1,6 +1,6 @@
 # 奶油小熊桌面端
 
-Windows x64 · 0.6.0
+Windows x64 · 0.6.0 · [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
 
 ## 第一次打开
 
@@ -116,6 +116,16 @@ node tests/animation.cjs
 
 动画测试需要 Node.js，使用实际模型和模拟时钟检查衣领变形、连续点头、入睡与唤醒、表情动作、交替步态与网格翻折，以及不同刷新率下的绘制频率。客户端以每秒 60 帧为目标，实际帧率取决于 WebView2 和设备负载。隔离预览也会检查桌宠移动、趴边、作息和任务状态联动。
 
-## 素材与运行库
+## 许可协议
 
-奶油小熊原画、头像、模型与动作取自本机提供的 Cream_Bear_Live2D_Finished 工程。web/vendor/live2dcubismcore.js 来自已有直播工程，版权归 Live2D Inc. 所有，保留原许可头。WebView2 运行组件附微软许可与声明。此为本地个人版本，公开分发前请核实人物、模型及对应运行库的授权。
+本项目原创代码和文档采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)，标识为 `LicenseRef-MITNC-1.0`。本项目使用[上游归档的 1.0 版](https://github.com/the-shop/mitnc/blob/8dea197056e82416279401cd7223d6ff8ad0f198/versions/MITNC-1.0/LICENSE)。
+
+第 2 条排除了 Anthropic、其关联方及条款列明的其他主体。独立开发者为自身目的仍可自行选择工具。再分发时请保留版权声明、许可文本和排除条款，具体以 [LICENSE](LICENSE) 为准。
+
+### 素材与运行库
+
+下列内容及其他第三方依赖沿用各自的授权，均不在上述许可范围内。公开分发前请核实相应授权。
+
+- 小熊图标、原画、头像、模型与动作（`bear.ico`、`web/bear.png`、`web/avatar.png`、`web/model/`）。原画、头像、模型与动作来自 `Cream_Bear_Live2D_Finished` 工程。
+- `web/vendor/live2dcubismcore.js` 来自已有直播工程，版权归 Live2D Inc. 所有，保留原许可头。
+- WebView2 运行组件随附微软的 `WebView2-LICENSE.txt` 和 `WebView2-NOTICE.txt`。

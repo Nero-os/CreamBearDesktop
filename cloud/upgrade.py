@@ -55,7 +55,9 @@ def pack():
     bridge=(root/"bridge.py").read_text(encoding="utf8")
     compile(bridge,"bridge.py","exec")
     assert "'''" not in bridge
-    content=Path(__file__).read_text(encoding="utf8").split("\ndef pack():")[0]
+    notice=(root.parent/"LICENSE").read_text(encoding="utf8")
+    content="".join("# "+line+"\n" for line in notice.splitlines())
+    content+=Path(__file__).read_text(encoding="utf8").split("\ndef pack():")[0]
     content+="\nsource=r'''"+bridge+"'''\nupgrade(source.encode('utf8'))\n"
     compile(content,"upgrade","exec")
     out=root.parent/"dist"/"Upgrade-Watch.txt"
