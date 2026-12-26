@@ -7,11 +7,15 @@
     <Nullable>enable</Nullable>
     <AssemblyName>CreamBear</AssemblyName>
     <Product>奶油小熊桌面端</Product>
-    <Version>0.6.0</Version>
+    <Version>0.7.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <ApplicationIcon>bear.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.Speech" Version="10.0.0" GeneratePathProperty="true" />
+    <Content Include="Speech-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(PkgSystem_Speech)\THIRD-PARTY-NOTICES.TXT"
+             Link="Speech-%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" GeneratePathProperty="true" />
     <Content Include="$(PkgMicrosoft_Web_WebView2)\LICENSE.txt;$(PkgMicrosoft_Web_WebView2)\NOTICE.txt"
              Link="WebView2-%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

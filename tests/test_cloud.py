@@ -5,6 +5,29 @@ import bridge, install
 from unittest.mock import patch
 
 class Pair(unittest.TestCase):
+    def test_vision(self):
+        import base64
+        image=base64.b64encode(b'\xff\xd8\xfftest\xff\xd9').decode()
+        data=dict(op="vision",image=image,thread="a"*32,text="看一下")
+        with patch.object(bridge,"API") as key,patch.object(bridge.http.client,"HTTPConnection") as factory:
+            key.read_text.return_value="test"
+            conn=factory.return_value
+            reply=conn.getresponse.return_value
+            reply.status=200
+            reply.read.return_value=b'{"data":[]}'
+            self.assertTrue(bridge.dispatch(dict(op="probe"))["vision"])
+            reply.read.return_value=b'{"choices":[{"message":{"content":"ok"}}]}'
+            self.assertEqual(bridge.dispatch(data)["text"],"ok")
+            args=conn.request.call_args.args
+            content=json.loads(args[2])["messages"][-1]["content"]
+            self.assertEqual(content[0],dict(type="text",text="看一下"))
+            self.assertEqual(content[1]["image_url"]["url"],"data:image/jpeg;base64,"+image)
+            self.assertEqual(args[3]["X-Hermes-Session-Id"],"cream-bear-"+"a"*32)
+            for invalid in ["","https://example.org","YQ==","A"*700001]:
+                with self.assertRaises(ValueError):
+                    bridge.dispatch(dict(data,image=invalid))
+            self.assertEqual(conn.request.call_count,2)
+
     def test_traffic(self):
         data=dict(op="notify",event="daily",eventId="a"*32,recipient="elsewhere",text="secret",
                   counts=dict(complete=2,stopped=1,error=0,changes=5,commands=7,failures=2,private=12))

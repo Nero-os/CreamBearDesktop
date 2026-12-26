@@ -40,7 +40,7 @@ internal sealed class Gateway(HttpClient http)
         AllowAutoRedirect = false, UseCookies = false }) {
         Timeout = TimeSpan.FromMinutes(3), MaxResponseContentBufferSize = 4 * 1024 * 1024 });
 
-    public async Task<string> Request(Connection config, string thread, string? text, CancellationToken ct)
+    public async Task<string> Request(Connection config, string thread, string? text, CancellationToken ct, string? image=null)
     {
         if (config.Url.Length == 0) throw new InvalidDataException("请先连接云端。");
         bool hermes = config.Provider == "hermes";
@@ -52,7 +52,11 @@ internal sealed class Gateway(HttpClient http)
         if (!probe)
         {
             var session = "cream-bear-" + thread;
-            var messages = new[] { new {role = "user", content = text} };
+            object content = image == null ? text! : new object[] {
+                new { type="text", text },
+                new { type="image_url", image_url=new {url="data:image/jpeg;base64,"+image} }
+            };
+            var messages = new[] { new {role = "user", content} };
             if (hermes)
             {
                 request.Headers.Add("X-Hermes-Session-Id",session);

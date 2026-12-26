@@ -29,7 +29,7 @@ const life=(()=>{
     const phase=bearClock(new Date());
     document.body.classList.toggle('thinking',(pending||working)&&!held&&!sleeping&&Date.now()>=until);
     const text=held?'被拎起来啦':sleeping?(autoRest==='nap'?'午休中':'睡梦中'):
-      signals.walking?'散步中':Date.now()<until?notice:pending?'想一想…':working?'陪你工作':
+      signals.walking?'散步中':window.voiceActive&&!pending?'语音中':Date.now()<until?notice:pending?'想一想…':working?'陪你工作':
       perched?'趴一会儿':phase.sleepy&&cfg.petRoutine?'有点困啦':'悠闲中';
     if($('#lifeText').textContent!==text)$('#lifeText').textContent=text;
     $('#petSleep').textContent=sleeping?'叫醒我':'打个盹';
@@ -69,7 +69,7 @@ const life=(()=>{
   $('#lifeSetup').onclick=()=>{
     showMenu(false);
     if(pet){returnToSettings=true;send('pet')}
-    else {go('settings');$('#settings').scrollTop=0}
+    else {go('settings');$('#habitSettings').scrollIntoView()}
   };
   $('#perch').onclick=()=>{showMenu(false);send('perch')};
   $('#petSleep').onclick=()=>{showMenu(false);motion(sleeping?'wake':'sleep')};
@@ -134,7 +134,7 @@ const life=(()=>{
     signals.x=signals.y=0;
     showMenu(false);walk({walking:false});perch(false);active();
     nextWalk=Date.now()+30000;
-    if(!pet&&returnToSettings){returnToSettings=false;go('settings');$('#settings').scrollTop=0}
+    if(!pet&&returnToSettings){returnToSettings=false;go('settings');$('#habitSettings').scrollIntoView()}
   }
   function weather(value){
     if(document.body.dataset.weather===value)return;
@@ -188,7 +188,7 @@ const life=(()=>{
     if(document.body.dataset.sky!==phase.sky)document.body.dataset.sky=phase.sky;
     if(autoRest&&phase.rest!==autoRest){autoRest='';motion(cfg.petIdle?'stretch':'wake',true)}
     title();
-    if(held||press||sleeping||pending||!menu.hidden||document.hidden||now<until)return;
+    if(held||press||sleeping||pending||window.voiceActive||!menu.hidden||document.hidden||now<until)return;
     if(cfg.petRoutine&&phase.rest&&!working&&now>stayAwake&&now-activityAt>120000){
       autoRest=phase.rest;motion('sleep',true);return;
     }

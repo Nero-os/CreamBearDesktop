@@ -4,6 +4,7 @@
   let action = '', start = 0, sleep = false, starting = false;
   const signals={};
   window.bearSignals=signals;
+  window.endSpeech=()=>{if(action==='talk'&&!sleep)window.bear('idle')};
   window.bear = (name) => {
     sleep = name === 'sleep';
     if (!sleep && name!=='wake') {
@@ -153,6 +154,12 @@
         else apply(clips.blink,t-blink);
       }
       doze(t,dt);
+      const mouth=window.voiceMouth?.(dt);
+      if(mouth!=null){
+        blend(index.ParamMouthOpenY,mouth,1);
+        blend(index.ParamA,.62*mouth,1);
+        blend(index.ParamO,.22*mouth,1);
+      }
       model.update();
       // Frame the bust on the companion page, and show the complete model in pet mode.
       const pet=document.body.classList.contains('pet');

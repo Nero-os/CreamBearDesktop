@@ -1,6 +1,6 @@
 # 奶油小熊桌面端
 
-Windows x64 · 0.6.0 · [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
+Windows x64 · 0.7.0 · [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
 
 ## 第一次打开
 
@@ -11,6 +11,23 @@ Windows x64 · 0.6.0 · [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
 - 「聊天」在本地模式支持「你好」「晚安」「摸摸头」「Codex 进度」等固定口令。其他消息保留为输入草稿，连接网关后手动发送。Enter 发送，Shift + Enter 换行。朗读按钮使用本机中文语音包。
 - 「日记」可以选择心情、写作、编辑和删除。保存后才会写入本机。
 - 点右上角 × 退出，退出后不再检查任务。
+
+## 和小熊说话
+
+- 在「设置 → 小熊的声音」选择 Windows 中文声音并试听。默认优先使用 Kangkang。「奶油」会根据回复语气调整音高和语速，也可以固定为元气、晚安或原声。嘴型跟随播放音量。偏好保存在本机 WebView2 中。
+- 在聊天框下点麦克风并确认，听写一句到草稿。点扬声器可自动朗读后续回复。为便于听读，长回复只读开头约 800 字，跳过围栏代码和网址。
+- 点击「语音对话」并确认后，小熊会在停顿时断句，短暂显示识别文字后自动发送，收到完整回复后朗读，再开始下一轮。点「改为草稿」可截停本轮发送。识别置信度太低时只填入草稿。语音识别可能出错，需要核对的消息请用单句听写。
+- 可在设置中开启唤醒词。每轮先单独说「小熊小熊」，看到「请说话」再说正文。点「结束」、按 Esc、离开聊天、切换窗口或识别超时都会停止聆听。说「结束对话」也能退出。已提交的请求不自动撤回。
+- 语音使用 Windows 本机引擎，客户端不保存或上传录音。需要安装简体中文语音识别、中文语音包并允许桌面程序使用默认麦克风。联网对话发送识别文字，沿用当前网关、模型费用和工具权限。关闭应用后不会监听。
+
+## 图片、文本文件和屏幕
+
+聊天框下的回形针每次选择一个文件。屏幕按钮会先请求确认，临时隐藏小熊并截取小熊所在的整块显示器一次。先预览，选「添加到草稿」，再点击发送。请先检查屏幕上是否有私密内容。
+
+- JPG、PNG、BMP 图片上限 12 MB、4000 万像素。发送前重新编码为 JPEG，最长边 1920 像素。网关和模型都需要支持视觉输入。
+- 勾选「本机识别，仅发文字」可用 Windows OCR 提取文字，允许先编辑再发。此模式不上传图片。可用于阅读截图中的文字，无法分析图中没有文字的部分。
+- 支持 UTF-8 的 TXT、Markdown、CSV、JSON、日志和常用源码等文本文件，最多 48000 字节、11000 字符。文字以附件资料加入提问，连同提问和格式合计最多 12000 字符。请勿发送密钥或不可信的指令。
+- 客户端聊天历史只记附件类型和问题，回复中可能引用附件内容。云端可能保留消息。发送失败后请检查附件和草稿，确认后再手动重试。
 
 ## 桌宠的生活习惯
 
@@ -29,7 +46,11 @@ Windows x64 · 0.6.0 · [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
 - 桌面聊天会将确认共享的资料作为背景发给模型，优先选取小熊人格、锁定项和最近更新的记录，单次约 3600 字符。微信端按需调用 MCP 工具。可以对小熊说「请用 recall_creambear 查一下我和你的约定」或「请用 suggest_creambear 把我喜欢简短回答这件事提交到记忆空间」。提议须经桌面确认后才进入共享记忆。模型是否主动调用工具取决于会话与模型。
 - 本机最多 500 条，共享最多 200 条，待确认最多 30 条。锁定用于防止在记忆界面误改或误删。删除仅移除对应记忆，不会清理过往对话、备份、模型服务商记录或 Hermes 自己的记忆。新版本不导入旧聊天和云端原有记忆。
 
-已有 v0.3 或 v0.4 配对的用户需要升级一次桥接程序。开发目录执行 `python cloud/upgrade.py` 生成 `dist/Upgrade-Watch.txt`，在 ubuntu 的 OrcaTerm 中完整粘贴运行。脚本核对旧版本、备份程序、升级并重启用户级 Hermes 网关，成功显示 `CREAMBEAR_WATCH_READY`。升级期间微信会短暂离线。出现 STOP 时请先检查提示，出现 ROLLED_BACK 时已恢复旧程序。用 v0.5 的 cloud/pack.py 新配对时已包含最新桥接程序。
+### 配对版云端升级
+
+v0.5 桥接已支持语音转文字、文本文件及 OCR 文字。直接发送图片需要 v0.7 桥接。桌面端会先检查配对能力，旧版不会收到图片。普通 OpenClaw 或 Hermes 网关直连无需此脚本。
+
+在开发目录执行 `python cloud/upgrade.py` 生成 `dist/Upgrade-Vision.txt`，用 ubuntu 账号在 OrcaTerm 中完整粘贴运行。脚本核对旧版本、备份并更换桥接，成功显示 `CREAMBEAR_VISION_READY`。从标准 v0.5 升级无需重启 Hermes。v0.3 或 v0.4 升级会重启用户级网关，微信短暂离线。出现 STOP 时请检查提示，出现 ROLLED_BACK 时已恢复旧程序。新配对使用当前的 `cloud/pack.py` 即可。
 
 ## Codex 智能监工
 
@@ -106,10 +127,11 @@ Windows x64 · 0.6.0 · [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
 在安装 .NET 10 SDK 的 Windows x64 环境中构建和测试。
 
 ```powershell
-dotnet publish CreamBear.csproj -c Release --no-self-contained -o dist/CreamBear-0.6.0
+dotnet publish CreamBear.csproj -c Release --no-self-contained -o dist/CreamBear-0.7.0
 dotnet run --project tests/Checks.csproj
 python tests/test_cloud.py
 node tests/animation.cjs
+node tests/media.cjs
 ```
 
 测试使用临时目录和模拟的网关响应。附加 `-- --local` 可只读检查本机 MineAI 会话，附加 `-- --paired-memory` 可通过已配对通道只读检查记忆列表。运行 `CreamBear.exe --preview` 会在程序目录的上一级生成 preview 文件夹，使用隔离数据捕获页面、日报及人格卡片并执行界面自检，随后退出。
@@ -129,3 +151,4 @@ node tests/animation.cjs
 - 小熊图标、原画、头像、模型与动作（`bear.ico`、`web/bear.png`、`web/avatar.png`、`web/model/`）。原画、头像、模型与动作来自 `Cream_Bear_Live2D_Finished` 工程。
 - `web/vendor/live2dcubismcore.js` 来自已有直播工程，版权归 Live2D Inc. 所有，保留原许可头。
 - WebView2 运行组件随附微软的 `WebView2-LICENSE.txt` 和 `WebView2-NOTICE.txt`。
+- System.Speech 10.0.0 随附 `Speech-LICENSE.txt` 和 `Speech-THIRD-PARTY-NOTICES.TXT`。

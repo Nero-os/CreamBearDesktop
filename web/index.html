@@ -70,12 +70,25 @@
         <div class="shortcuts">
           <button id="link"><i data-icon="cloud"></i><span>连接云端</span></button>
           <button id="jot"><i data-icon="pen"></i>写一篇日记</button>
+          <button id="call" title="开启连续语音对话"><i data-icon="wave"></i>语音对话</button>
           <button id="clear" class="tool" title="新对话"><i data-icon="plus"></i></button>
         </div>
+        <div id="voiceBar" hidden>
+          <div class="levels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          <span id="voiceStatus" role="status"></span>
+          <button id="endVoice">结束</button>
+        </div>
         <form id="composer">
+          <div id="attached" hidden>
+            <button id="review" type="button"><i data-icon="clip"></i><span></span></button>
+            <button class="tool" type="button" id="removeFile" title="移除附件"><i data-icon="x"></i></button>
+          </div>
           <textarea id="text" maxlength="12000" placeholder="和奶油小熊说点什么…" rows="2"></textarea>
           <div class="composerFoot">
             <div><button type="button" id="emoji" class="tool" title="表情"><i data-icon="smile"></i></button>
+            <button type="button" id="attach" class="tool" title="添加图片或文本文件"><i data-icon="clip"></i></button>
+            <button type="button" id="screen" class="tool" title="截取当前屏幕"><i data-icon="screen"></i></button>
+            <button type="button" id="mic" class="tool" title="听写一句到输入框"><i data-icon="mic"></i></button>
             <button type="button" id="speak" class="tool" title="朗读小熊回复"><i data-icon="audio"></i></button></div>
             <small>Enter 发送</small><button id="send" title="发送"><i data-icon="send"></i></button>
           </div>
@@ -123,7 +136,15 @@
       <div id="entries"></div>
     </section>
     <section id="settings" class="panel">
-      <div class="row"><h1>设置</h1><small>Cream Bear · 0.6.0</small></div>
+      <div class="row"><h1>设置</h1><small>Cream Bear · 0.7.0</small></div>
+      <div class="card" id="voiceSettings">
+        <div class="row"><b>小熊的声音</b><button class="small" id="sample"><i data-icon="audio"></i>试听</button></div>
+        <label class="row">本机语音<select id="speaker"></select></label>
+        <label class="row">语气<select id="tone"><option value="auto">奶油 · 随心情</option><option value="bright">元气 · 轻快</option><option value="soft">晚安 · 轻柔</option><option value="natural">原声</option></select></label>
+        <label class="row">语速 <span id="paceText"></span><input type="range" id="pace" min="75" max="135" step="5" value="100"></label>
+        <label class="row">每轮先说「小熊小熊」唤醒<input type="checkbox" id="wakeWord"></label>
+        <p>唤醒词只在手动开启的语音对话中生效。看到「请说话」后再说下一句。离开聊天或切换窗口即关闭麦克风。</p>
+      </div>
       <div class="card" id="habitSettings">
         <div class="row"><b>小熊的生活习惯</b><button class="small" id="tryPet">进入桌宠</button></div>
         <label class="row">闲下来时自己找点事做<input type="checkbox" id="idleOn"></label>
@@ -179,6 +200,14 @@
     </section>
     <div id="toast" role="status"></div>
     <dialog><b id="question"></b><div class="end"><button class="small" id="no">取消</button><button class="primary" id="yes">确定</button></div></dialog>
+    <dialog id="fileDialog">
+      <div class="row"><b id="fileName"></b><button id="discard" class="tool" title="取消附件"><i data-icon="x"></i></button></div>
+      <img id="filePreview" alt="待发送图片预览">
+      <label id="textOnlyRow" class="row">本机识别，仅发文字<input type="checkbox" id="textOnly"></label>
+      <textarea id="fileBody" rows="7" maxlength="11000" aria-label="待发送文字"></textarea>
+      <p id="fileHint"></p>
+      <div class="end"><button class="small" id="rejectFile">移除</button><button class="primary" id="keepFile">添加到草稿</button></div>
+    </dialog>
     <dialog id="noteDialog">
       <form id="noteEditor">
         <div class="row"><b id="editTitle"></b><small id="origin"></small></div>
@@ -193,5 +222,5 @@
     </dialog>
   </article>
 </main>
-<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="memory.js"></script>
+<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="memory.js"></script>
 </body></html>

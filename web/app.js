@@ -2,6 +2,10 @@
 const $=s=>document.querySelector(s);
 const send=(type, data={})=>window.chrome.webview.postMessage({type,...data});
 const glyphs={
+  mic:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6',
+  wave:'M3 10v4M7 6v12M12 3v18M17 7v10M21 10v4',
+  screen:'M3 4h18v13H3zM12 17v4M8 21h8M7 10V8h2m6 5h2v-2',
+  clip:'M20 12l-8 8a6 6 0 0 1-8-9l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8',
   chat:'M21 11a9 8 0 0 1-9 8 11 11 0 0 1-4-.8L3 20l1.3-4.9A8 8 0 0 1 3 11a9 8 0 0 1 18 0ZM8 11h.01M12 11h.01M16 11h.01',
   terminal:'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM7 9l3 3-3 3m6 0h4',
   book:'M12 6q-4-3-10-1v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
@@ -54,6 +58,7 @@ function confirmAction(text,fn){
 $('#no').onclick=()=>$('dialog').close();
 $('#yes').onclick=()=>{$('dialog').close();modalAction()};
 function go(id){
+  if(id!=='chat')media.stop();
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('active',s.id===id));
   document.querySelectorAll('[data-tab]').forEach(s=>s.classList.toggle('active',s.dataset.tab===id));
   if(id==='tasks') {drawTasks();send('refresh')}
@@ -110,16 +115,11 @@ function line(text,me=false,source='本机助手'){
   history.push({text,me,source,time:now()});history=history.slice(-160);drawChat();save();
   if(!me){
     if(!sleeping)motion('talk');
-    if(reading){
-      speechSynthesis.cancel();
-      const speech=new SpeechSynthesisUtterance(text);speech.lang='zh-CN';
-      const voice=speechSynthesis.getVoices().find(v=>v.localService && v.lang.startsWith('zh'));
-      if(voice){speech.voice=voice;speechSynthesis.speak(speech)}
-      else toast('未找到本机中文语音，请检查 Windows 语音包。');
-    }
+    if(source!=='连接提示')media.answer(text);
   }
 }
 function busy(value){
+  media.busy(value);
   life.busy(value);
   pending=value;$('#send').innerHTML=icon(value?'x':'send');$('#send').title=value?'停止等待':'发送';
   for(const id of ['clear','connect','disconnect','probe','pairNow']) $('#'+id).disabled=value;
@@ -127,7 +127,7 @@ function busy(value){
 }
 $('#speak').onclick=()=>{
   reading=!reading;$('#speak').classList.toggle('active',reading);
-  if(!reading)speechSynthesis.cancel();toast(reading?'将用本机中文语音朗读新回复':'已关闭朗读');
+  if(!reading)media.stop();toast(reading?'将用本机中文语音朗读新回复':'已关闭朗读');
 };
 for(const char of ['🧸','🍰','✨','🌙','☕','🌻','🥹','🤩','😴','💜','🐾','🎉']){
   button($('#faces'),char,()=>{
@@ -138,13 +138,14 @@ $('#emoji').onclick=()=>$('#faces').hidden=!$('#faces').hidden;
 document.addEventListener('mousedown',e=>{if(!e.target.closest('#emoji,#faces')) $('#faces').hidden=true});
 $('#text').onkeydown=e=>{
   if(e.key==='Enter' && !e.shiftKey && !e.isComposing && e.keyCode!==229){
-    e.preventDefault();if(!pending)$('#composer').requestSubmit();
+    e.preventDefault();if(!pending&&!$('#text').readOnly)$('#composer').requestSubmit();
   }
 };
 $('#composer').onsubmit=e=>{
   e.preventDefault();
   if(checking){toast('请等服务检查结束后再发送。');return}
-  if(pending){send('cancel');return}
+  if(pending){media.stop();send('cancel');return}
+  if(media.submit())return;
   const text=$('#text').value.trim();if(!text)return;
   if(/^(开发日报|今日开发日报|监工日报|Codex 日报)[？?]?$/i.test(text)){
     line(text,true);line(dailyText(dateKey()));$('#text').value='';return;
@@ -273,12 +274,12 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
     case 'memory':memories.receive(d);break;
     case 'config':config(d);break;
     case 'tasks':tasks=d.rows;drawTasks();life.tasks();break;
-    case 'pet':pet=d.pet;document.body.classList.toggle('pet',pet);life.mode();if(!pet)bottom();break;
+    case 'pet':media.stop();pet=d.pet;document.body.classList.toggle('pet',pet);life.mode();if(!pet)bottom();break;
     case 'walk':life.walk(d);break;
     case 'perch':life.perch(d.perched);break;
     case 'dropped':life.drop();break;
     case 'navigate':go(d.tab);break;
-    case 'clear':history=[];drawChat();break;
+    case 'clear':media.stop();media.release();history=[];drawChat();break;
     case 'alert':
       $('#petLabel').textContent=d.text;$('#petLabel').classList.add('show');clearTimeout(petTimeout);
       petTimeout=setTimeout(()=>{$('#petLabel').classList.remove('show');$('#petLabel').textContent='双击我回到小屋'},4500);
@@ -293,12 +294,13 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
       if(cfg.provider==='paired'){$('#pairResult').hidden=false;$('#pairResult').textContent=d.text}
       else $('#result').textContent=d.text;
       motion('nod');break;
-    case 'reply':busy(false);line(d.text,false,'奶油小熊');break;
+    case 'reply':media.release();busy(false);line(d.text,false,'奶油小熊');break;
     case 'error':
+      if(media.error(d))break;
       if(d.action==='memory')memories.error(d.text);
       else if(d.action==='pair'){checkingCloud(false);$('#pairResult').hidden=false;$('#pairResult').textContent=d.text}
       else if(d.action==='connect'||d.action==='probe'){checkingCloud(false);$('#result').textContent=d.text}
-      else if(d.action==='chat'){busy(false);line(d.text,false,'连接提示')}
+      else if(d.action==='chat'){media.stop();busy(false);line(d.text,false,'连接提示')}
       else toast(d.text);
       break;
     case 'notice':toast(d.text);break;

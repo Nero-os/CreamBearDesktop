@@ -54,6 +54,15 @@ internal sealed class Pairing(string root)
             ?? throw new InvalidDataException("记忆列表不完整，请刷新。");
     }
 
+    public async Task<string> Vision(string text,string thread,string image,CancellationToken ct)
+    {
+        // Never send pixels to an older bridge that might silently ignore the image.
+        var probe=await Exchange(new {op="probe"},ct,false);
+        if (!probe.TryGetProperty("vision",out var flag) || flag.ValueKind!=JsonValueKind.True)
+            throw new InvalidDataException("云端桥接需升级至 0.7 才能收图。图片未上传，可改选「仅发文字」。");
+        return await Request(new {op="vision",thread,text,image},ct,true);
+    }
+
     async Task<JsonElement> Exchange(object data,CancellationToken ct,bool chat,int timeout=22)
     {
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -86,6 +95,7 @@ internal sealed class Pairing(string root)
                 "offline" => "SSH 已通，但 Hermes 接口暂不可用。",
                 "http_401" or "http_403" => "Hermes 拒绝了服务器本机的认证。",
                 "http_429" => "请求太频繁，请稍后重试。",
+                "http_400" or "http_413" or "http_422" => "云端拒绝了消息，请核对模型是否支持图片或改用文字。",
                 "conflict" => "云端记忆已变化，请刷新后重新编辑。",
                 "duplicate" => "共享空间中已有相同的记忆，请刷新查看。",
                 "full" => "共享空间已满，请先整理记忆。",

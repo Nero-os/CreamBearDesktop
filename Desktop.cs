@@ -16,6 +16,8 @@ internal sealed class Desktop : Window
     readonly Forms.NotifyIcon tray = new();
     readonly string? preview;
     Profile profile = new();
+    readonly Voice voice;
+    Attachment? attachment;
     readonly Pairing pair;
     readonly CancellationTokenSource lifetime = new();
     DateTimeOffset nextPush;
@@ -47,6 +49,11 @@ internal sealed class Desktop : Window
     Desktop(string? preview)
     {
         this.preview = preview;
+        voice=new Voice(Post,Dispatcher);
+        Deactivated+=(_,_)=>{
+            voice.Stop();
+            if(browser.CoreWebView2!=null)Post(new {type="micOff"});
+        };
         Title = "奶油小熊";
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -69,6 +76,7 @@ internal sealed class Desktop : Window
         Closed += (_,_) => {
             StopWalk();
             closed = true; lifetime.Cancel(); timer.Stop(); sending?.Cancel(); tray.Dispose(); browser.Dispose();
+            voice.Stop();
         };
         PreviewKeyDown += (_,e) => { if (pet && e.Key == Key.Escape) TogglePet(); };
         timer.Tick += async (_,_) => await Scan();
@@ -107,6 +115,7 @@ internal sealed class Desktop : Window
             Core.SetVirtualHostNameToFolderMapping("creambear.local",Path.Combine(AppContext.BaseDirectory,"web"),
                 CoreWebView2HostResourceAccessKind.Deny);
             Core.WebMessageReceived += Receive;
+            Core.ProcessFailed+=(_,_)=>voice.Stop();
             Core.Navigate(Origin + "index.html");
         }
         catch (Exception ex)
@@ -313,6 +322,9 @@ internal sealed class Desktop : Window
             switch (action)
             {
                 case "ready":
+                    voice.Stop();
+                    attachment=null;
+                    voice.List();
                     Sync();
                     Post(new {type="init",profile.Journal,profile.History,profile.Memories});
                     if (preview != null) { await Preview(); break; }
@@ -451,15 +463,69 @@ internal sealed class Desktop : Window
                         Post(new {type="connected",text=info});
                     }
                     break;
+                case "listen":
+                    if(preview!=null || pet || !IsActive || WindowState==WindowState.Minimized)
+                        throw new InvalidDataException("请在聊天窗口前台开启麦克风。");
+                    voice.Listen(Get("ticket"),Flag("wake"));break;
+                case "mute":voice.Stop();break;
+                case "say":
+                    if(Get("text").Length is 0 or >180)throw new InvalidDataException("请检查朗读长度。");
+                    var audio=await Voice.Render(Get("text"),Get("voice"),Get("style"),msg.GetProperty("speed").GetInt32());
+                    Post(new {type="audio",ticket=Get("ticket"),audio=Convert.ToBase64String(audio)});
+                    break;
+                case "release":attachment=null;break;
+                case "attach":
+                case "screen":
+                    if(preview!=null || sending!=null || pet || !IsActive)break;
+                    Attachment picked;
+                    if(action=="attach")
+                    {
+                        var chooser=new Microsoft.Win32.OpenFileDialog {
+                            Filter="图片和文本|*.jpg;*.jpeg;*.png;*.bmp;*.txt;*.md;*.json;*.csv;*.log;*.cs;*.js;*.ts;*.py;*.html;*.xml;*.css;*.yaml;*.yml",
+                            Title="添加图片或文本文件"
+                        };
+                        if(chooser.ShowDialog(this)!=true)break;
+                        picked=await Task.Run(()=>Attachment.Read(chooser.FileName));
+                    }
+                    else
+                    {
+                        var handle=new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                        var bounds=Forms.Screen.FromHandle(handle).Bounds;
+                        Opacity=0;
+                        try
+                        {
+                            await Task.Delay(300,lifetime.Token);
+                            if(!IsActive)throw new InvalidDataException("窗口失去焦点，截图已取消。");
+                            picked=Attachment.Screen(bounds);
+                        }
+                        finally {Opacity=1;}
+                    }
+                    attachment=picked;
+                    Post(new {type="attachment",picked.Id,picked.Name,picked.Text,picked.Image});
+                    break;
+                case "extract":
+                    if(attachment is {Image:not null} picture && picture.Id==Get("id"))
+                        Post(new {type="extracted",picture.Id,text=await picture.Extract()});
+                    break;
                 case "cancel": sending?.Cancel(); break;
                 case "chat":
                     if (sending != null) return;
                     sending = new();
                     try
                     {
+                        string? image=null;
+                        if(Get("imageId")!="")
+                        {
+                            if(attachment?.Id!=Get("imageId")||attachment.Image==null)
+                                throw new InvalidDataException("图片已失效，请重新添加。");
+                            image=attachment.Image;
+                        }
+                        var query=Get("text");
+                        if(query.Length is 0 or >12000)throw new InvalidDataException("每条消息最多 12000 字符。");
                         var text = profile.Cloud.Provider=="paired"
-                            ? await pair.Request(new {op="chat",text=Get("text"),thread=profile.Thread},sending.Token,true)
-                            : await Gateway.Instance.Request(profile.Cloud,profile.Thread,Get("text"),sending.Token);
+                            ? image!=null ? await pair.Vision(query,profile.Thread,image,sending.Token)
+                                : await pair.Request(new {op="chat",text=query,thread=profile.Thread},sending.Token,true)
+                            : await Gateway.Instance.Request(profile.Cloud,profile.Thread,query,sending.Token,image);
                         Post(new {type="reply",text});
                     }
                     finally { sending.Dispose(); sending = null; }
@@ -470,13 +536,17 @@ internal sealed class Desktop : Window
         {
             var reason = ex switch {
                 InvalidDataException => ex.Message,
+                _ when action=="listen" => "无法启动听写，请检查默认麦克风、Windows 麦克风权限和简体中文语音包。",
+                _ when action=="say" => "无法合成语音，请检查 Windows 中文语音包。",
+                _ when action=="attach" => "文件无法读取，请选择有效图片或 UTF-8 文本。",
+                _ when action=="extract" => "无法识别文字，请检查 Windows OCR 语言包。",
                 OperationCanceledException => "已取消或等待超时，远端任务可能仍在运行。",
                 HttpRequestException failed when failed.GetBaseException() is InvalidDataException cause => cause.Message,
                 HttpRequestException => "无法连接网关，请检查服务、端口、证书和网络。",
                 JsonException => "返回内容不是预期的 JSON，请检查接口路径。",
                 _ => "操作失败，请检查本地文件权限或设置。"
             };
-            Post(new {type="error",action,text=reason});
+            Post(new {type="error",action,text=reason,ticket=Get("ticket")});
         }
     }
 
@@ -494,9 +564,26 @@ internal sealed class Desktop : Window
             new("preview-003","preview","修复小熊点头时的重影","complete",time,time,
                 [new(time.AddMinutes(-15),time,"complete",12,0,4,"已调整下巴和衣领的联动，补充连续点头和唤醒测试。")])
         }});
-        foreach (string name in new[]{"chat","tasks","daily","memory","diary","settings","life","pet","perched","perchMenu"})
+        try
+        {
+            var voiceBytes=await Voice.Render("你好呀，我是奶油小熊！","","cream",100);
+            var picture=Attachment.Read(Path.Combine(AppContext.BaseDirectory,"web","avatar.png"));
+            var ocr=await picture.Extract();
+            File.AppendAllText(log,$"\nvoice WAV: {voiceBytes.Length} bytes, attachment JPEG: {picture.Image!.Length}, OCR available");
+            var wake=await Voice.Render("小熊小熊","","natural",100);
+            var sample=await Voice.Render("今天天气很好","","natural",100);
+            var recognized=await Task.Run(()=>Voice.CheckWave(wake,true)+" / "+Voice.CheckWave(sample,false));
+            File.AppendAllText(log,"\nsynthetic wake and dictation: "+recognized);
+        }
+        catch(Exception e){File.AppendAllText(log,"\nmedia check: "+e);}
+        foreach (string name in new[]{"chat","attachment","tasks","daily","memory","diary","settings","life","pet","perched","perchMenu"})
         {
             if (name == "pet") TogglePet();
+            else if(name=="attachment")
+            {
+                var image=Attachment.Read(Path.Combine(AppContext.BaseDirectory,"web","avatar.png"));
+                Post(new {type="attachment",image.Id,image.Name,image.Image,image.Text});
+            }
             else if(name=="life")
                 await Core.ExecuteScriptAsync("$('#weatherMode').value='snow';$('#weatherMode').onchange();$('#lifeBadge').click()");
             else if(name=="perchMenu")await Core.ExecuteScriptAsync("$('#lifeBadge').click()");
@@ -512,6 +599,19 @@ internal sealed class Desktop : Window
             await Task.Delay(500);
             using var stream = File.Create(Path.Combine(root,name+".png"));
             await Core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+            if(name=="attachment")
+            {
+                var result=await Core.ExecuteScriptAsync("""
+                    (()=>{
+                      const preview=$('#fileDialog').open && $('#filePreview').naturalWidth>0;
+                      $('#keepFile').click();
+                      const added=!$('#attached').hidden && $('#review span').textContent.includes('avatar.png');
+                      $('#removeFile').click();
+                      return {preview,added,removed:$('#attached').hidden,voice:$('#speaker').value!==''};
+                    })()
+                    """);
+                File.AppendAllText(log,"\n"+result);
+            }
         }
         var peek=perched && Height==168;
         await Core.ExecuteScriptAsync("$('#perch').click()");

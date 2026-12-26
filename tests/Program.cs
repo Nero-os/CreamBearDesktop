@@ -115,6 +115,7 @@ try {
     var gateway = new Gateway(new HttpClient(new FakeServer()));
     await gateway.Request(config,"",null,default);
     Check(await gateway.Request(config,"session","测试",default)=="OK","model probe and chat request");
+    Check(await gateway.Request(config,"session","图片",default,"test-data")=="image","multimodal payload");
     var target = new SshTarget("example.com","ubuntu",22,8642,"");
     var hm = Connection.Validate("", "", "test-only-example","hermes",target);
     var arguments = target.StartInfo().ArgumentList;
@@ -198,6 +199,10 @@ class FakeServer : HttpMessageHandler
         if(req.RequestUri?.AbsolutePath!="/v1/chat/completions")throw new Exception("url");
         using var json=JsonDocument.Parse(await req.Content!.ReadAsStringAsync(ct));
         var data=json.RootElement;
+        var parts=data.GetProperty("messages")[0].GetProperty("content");
+        if(parts.ValueKind==JsonValueKind.Array && parts[0].GetProperty("text").GetString()=="图片" &&
+            parts[1].GetProperty("image_url").GetProperty("url").GetString()=="data:image/jpeg;base64,test-data")
+            return new() {Content=new StringContent("""{"choices":[{"message":{"content":"image"}}]}""")};
         if(data.GetProperty("model").GetString()!="openclaw/main" || data.GetProperty("user").GetString()!="cream-bear-session"
             || data.GetProperty("messages")[0].GetProperty("content").GetString()!="测试") throw new Exception("payload");
         return new() {Content=new StringContent("""{"choices":[{"message":{"content":"OK"}}]}""")};

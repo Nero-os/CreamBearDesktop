@@ -53,6 +53,24 @@ small,p,.small,.stamp{color:var(--muted);font-size:12px;font-weight:400}p{line-h
 .shortcuts svg{width:16px;height:16px;color:#8966d6}#clear{margin-left:auto}
 #composer{position:relative;border-radius:20px;border:1px solid #ded5f0;box-shadow:0 3px 16px #613f9a0a;background:#fff;padding:14px 14px 11px}
 #composer:focus-within{border-color:#b59ae8;box-shadow:0 0 0 3px #8f70d20c}
+#call{background:#f1ebff;color:#6945ba;border-color:#ded2fd}
+.shortcuts{flex-wrap:wrap}.composerFoot>div{display:flex;gap:3px}
+#voiceBar,#attached{display:flex;align-items:center;gap:10px;color:#6848a7;background:#f4effe;border-radius:15px;font-size:13px}
+#voiceBar{margin:0 0 12px;padding:9px 12px}
+#voiceStatus,#review span,#fileName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#endVoice,#removeFile{margin-left:auto;flex:none}
+#endVoice{color:#ab4161;background:#fff;border-radius:20px;padding:4px 14px}
+.levels{display:flex;align-items:center;gap:3px;height:23px;padding:0 6px}
+.levels i{background:#8762db;width:3px;height:16px;border-radius:6px;animation:level .83s ease-in-out infinite alternate}
+.levels i:nth-child(even){animation-delay:-.54s;height:21px}.levels i:nth-child(3){animation-delay:-.22s}
+@keyframes level{from{transform:scaleY(.22)}to{transform:scaleY(1)}}
+#attached{padding:2px 6px 2px 12px;margin-bottom:8px}
+#review{min-width:0;justify-content:start;padding:4px}
+#fileDialog{width:560px;max-width:90vw;max-height:92vh}
+#filePreview{display:block;width:100%;max-height:34vh;object-fit:contain;background:#f6f4fa;border-radius:10px;margin-top:10px}
+#fileBody{background:#f8f6fc;border:1px solid var(--line);padding:10px;border-radius:12px;font-size:13px;max-height:22vh}
+#voiceSettings select{max-width:70%}#voiceSettings #pace{width:54%;padding:0;margin:0;accent-color:var(--accent)}
+@media(max-width:780px){.composerFoot small,.shortcuts #jot{display:none}}
 textarea{display:block;width:100%;resize:none;outline:0;border:none;background:transparent;user-select:text;font-size:15px;padding:2px 5px}
 ::placeholder{color:#aaa3b7}.composerFoot{margin-top:6px}.composerFoot small{margin-left:auto;color:#aca4bc;padding-right:13px}
 #send,.primary{background:linear-gradient(125deg,#997ce6,#7451c6);color:white;border-radius:12px;box-shadow:0 3px 9px #8660c52b}
