@@ -35,7 +35,7 @@ internal sealed class Desktop : Window
     bool perched;
     PetRoute? route;
     readonly System.Diagnostics.Stopwatch walkTime=new();
-    CancellationTokenSource? sending;
+    CancellationTokenSource? sending, exploring;
     Dictionary<string,Activity> previous = new();
     DateTimeOffset? lastPoll;
     const string Origin = "https://creambear.local/";
@@ -84,7 +84,7 @@ internal sealed class Desktop : Window
             voice.Stop();
         };
         PreviewKeyDown += (_,e) => { if (pet && e.Key == Key.Escape) TogglePet(); };
-        timer.Tick += async (_,_) => await Scan();
+        timer.Tick += async (_,_) => { DailyDiscovery(); await Scan(); };
         presenceTimer.Tick += (_,_) => UpdateCompanion();
     }
 
@@ -401,6 +401,106 @@ internal sealed class Desktop : Window
         finally { scanning = false; }
     }
 
+    void ShowDiscovery(string notice="",string operation="")
+    {
+        var state=profile.Curiosity;
+        var day=DateOnly.FromDateTime(DateTime.Today);
+        var next=state.Next(profile.Growth,day);
+        var link=state.FollowUp(day);
+        Post(new {type="exploration",state,next=next.Trail,reason=next.Reason,areas=Curiosity.Areas,
+            linked=link?.Trail,from=link?.Parent.Id,
+            remaining=state.Remaining(day),busy=exploring!=null,notice,operation});
+    }
+
+    void SaveDiscovery(Curiosity value)
+    {
+        var before=profile.Curiosity;
+        profile.Curiosity=value;
+        try {profile.Save(FileName);}
+        catch {profile.Curiosity=before;throw;}
+    }
+
+    DateTimeOffset retryDiscovery;
+    async void DailyDiscovery()
+    {
+        var now=DateTimeOffset.Now;
+        if(closed || preview!=null || exploring!=null || now<retryDiscovery || !profile.Curiosity.Due(now))return;
+        try {await Explore(new("daily"));}
+        catch
+        {
+            retryDiscovery=now.AddMinutes(15);
+            if(!closed)ShowDiscovery("今天的探索未能保存，请检查本机存储。");
+        }
+    }
+
+    async Task Explore(CuriosityChange change)
+    {
+        var state=profile.Curiosity;
+        if(change.Action=="list"){ShowDiscovery();return;}
+        if(change.Action=="cancel"){exploring?.Cancel();return;}
+        if(change.Action=="open")
+        {
+            var page=state.Findings.FirstOrDefault(f=>f.Id==change.Id)?.Sources.FirstOrDefault(r=>r.Url==change.Term);
+            if(preview==null && page!=null && PublicReading.Safe(page.Url))
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page.Url){UseShellExecute=true});
+            return;
+        }
+        if(exploring!=null)throw new InvalidDataException("请先停止当前探索。");
+        if(change.Action is not ("daily" or "read" or "search" or "follow"))
+        {
+            SaveDiscovery(state.Edit(change));
+            ShowDiscovery(operation:change.Action);
+            return;
+        }
+        var now=DateTimeOffset.Now;
+        var day=DateOnly.FromDateTime(now.Date);
+        var daily=change.Action=="daily";
+        if(daily && (!state.Due(now) || preview!=null))return;
+        var online=daily ? state.Online && state.Remaining(day)>0 : change.Action=="search";
+        if(preview!=null && online)throw new InvalidDataException("预览模式不会联网。");
+        var parent=state.Findings.FirstOrDefault(f=>f.Id==change.Id);
+        var (trail,reason)=state.Next(profile.Growth,day,change.Action=="follow"?parent?.Trail.Topic??"":"");
+        var fallback=(trail,reason);
+        if(daily && state.FollowUp(day) is {} link)
+        {
+            parent=link.Parent;trail=link.Trail;reason="上次有多篇资料提到这个词，我想再查一查。";
+        }
+        if(change.Action=="follow" && parent==null)throw new InvalidDataException("请重新选择一条发现。");
+        if(online && !daily)
+        {
+            var term=PublicReading.Keyword(change.Term);
+            if(parent!=null && term==parent.Trail.Term)trail=parent.Trail;
+            else if(term!=trail.Term)
+                trail=new("自由探索",term,$"「{term}」有哪些值得追问的线索？","","");
+            reason=parent==null?"你给了我一个新关键词。":"从「"+parent.Trail.Term+"」继续追问。";
+        }
+        // Reserve before I/O so shutdown, cancellation and failures can't multiply traffic.
+        state=state.Reserve(day,daily,online);
+        if(daily || online)SaveDiscovery(state);
+        using var token=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        exploring=token;
+        var notice="";
+        try
+        {
+            if(online)ShowDiscovery("正在查阅中文维基百科和 Microsoft Learn…");
+            List<Reference> sources=online?await PublicReading.Search(trail.Term,token.Token):[];
+            token.Token.ThrowIfCancellationRequested();
+            if(online && sources.Count==0)
+            {
+                if(!daily){notice="没有读到可用资料。请检查网络或换个关键词，未生成发现。";return;}
+                (trail,reason)=fallback;parent=null;
+                notice="没有读到在线资料，今天先看离线笔记。";
+            }
+            SaveDiscovery(state.Record(trail,reason,now,sources,online,parent?.Id??""));
+        }
+        catch(OperationCanceledException){notice="已停止探索。";}
+        finally
+        {
+            exploring=null;
+            if(!closed)ShowDiscovery(notice,change.Action);
+        }
+    }
+
     void ShowGrowth()=>Post(new {type="growth",book=profile.Growth});
 
     void SaveGrowth(GrowthBook book)
@@ -431,11 +531,13 @@ internal sealed class Desktop : Window
                     Sync();
                     Post(new {type="init",profile.Journal,profile.History,profile.Memories});
                     ShowGrowth();
+                    ShowDiscovery();
                     UpdateCompanion(force:true);
                     Inbox();
                     if (preview != null) { await Preview(); break; }
                     presenceTimer.Start();
                     timer.Start();
+                    DailyDiscovery();
                     if (Environment.GetCommandLineArgs().Contains("--pair") && pair.Available &&
                         profile.Cloud.Url=="" && !File.Exists(Path.Combine(root,"pair","activated")))
                     {
@@ -532,6 +634,10 @@ internal sealed class Desktop : Window
                         Post(new {type="memory",shared,items,operation=change.Action});
                     }
                     finally { memoryBusy=false; }
+                    break;
+                case "explore":
+                    await Explore(msg.GetProperty("change").Deserialize<CuriosityChange>(JsonSerializerOptions.Web)
+                        ?? throw new InvalidDataException("请检查探索设置。"));
                     break;
                 case "routine":
                     if(preview!=null || profile.Cloud.Provider!="paired")throw new InvalidDataException("请先连接已配对的 Hermes。");
@@ -713,7 +819,7 @@ internal sealed class Desktop : Window
             File.AppendAllText(log,"\nsynthetic wake and dictation: "+recognized);
         }
         catch(Exception e){File.AppendAllText(log,"\nmedia check: "+e);}
-        foreach (string name in new[]{"chat","attachment","companion","permissions","routine","routinePrefs","tasks","daily","memory","diary","week","growth","settings","life","pet","perched","perchMenu"})
+        foreach (string name in new[]{"chat","attachment","companion","permissions","explore","interests","routine","routinePrefs","tasks","daily","memory","diary","week","growth","settings","life","pet","perched","perchMenu"})
         {
             if (name == "pet")
             {
@@ -737,6 +843,40 @@ internal sealed class Desktop : Window
                 Post(new {type="navigate",tab=name});
             }
             else if(name=="permissions")await Core.ExecuteScriptAsync("$('#privacy').click()");
+            else if(name=="explore")
+            {
+                var sample=new Curiosity();
+                for(int i=4;i>=0;i--)
+                {
+                    var at=time.AddDays(-i);
+                    var next=sample.Next(new(),DateOnly.FromDateTime(at.Date));
+                    sample=sample.Record(next.Trail,next.Reason,at,[],false);
+                }
+                profile.Curiosity=sample;
+                ShowDiscovery();
+                Post(new {type="navigate",tab=name});
+            }
+            else if(name=="interests")
+            {
+                await Core.ExecuteScriptAsync("$('.expStory .row button').click()");
+                await Task.Delay(300);
+                File.AppendAllText(log,"\n"+await Core.ExecuteScriptAsync("""
+                    (()=>{
+                      const favorite=$('.expStory .row button').getAttribute('aria-pressed')==='true';
+                      $('[data-explore=library]').click();
+                      const count=document.querySelectorAll('.expView').length===5;
+                      $('.expFilters input').value='关键帧';$('.expFilters input').oninput();
+                      const match=document.querySelectorAll('.expView').length===1;
+                      $('.expView').click();$('.expChips button:nth-child(2)').click();
+                      const ask=$('#exploreDialog').open && $('#expTerm').value==='关键帧';
+                      $('#askClose').click();
+                      $('[data-explore=interests]').click();
+                      const [tags,auto,online]=document.querySelectorAll('.expPrefs input');
+                      const privacy=!tags.checked && auto.checked && !online.checked;
+                      return {favorite,count,match,ask,privacy};
+                    })()
+                    """));
+            }
             else if(name=="routine")
             {
                 var labels=new[]{"晨间计划","项目晨报","兴趣学习","任务巡检","知识整理","晚间分享","小熊夜记"};
@@ -807,6 +947,20 @@ internal sealed class Desktop : Window
             await Task.Delay(500);
             using var stream = File.Create(Path.Combine(root,name+".png"));
             await Core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+            if(name=="routinePrefs")
+            {
+                File.AppendAllText(log,"\n"+await Core.ExecuteScriptAsync("""
+                    (()=>{
+                      $('[data-routine=cards]').click();
+                      $('.cloudLesson button').click();
+                      const transfer=$('#exploreDialog').open && $('#expTerm').value==='跟随动作';
+                      $('#askClose').click();
+                      return {transfer,closed:!$('#exploreDialog').open};
+                    })()
+                    """));
+                await Task.Delay(250);
+                File.AppendAllText(log,"\nlookup unspent: "+(profile.Curiosity.Attempts==0));
+            }
             if(name=="growth")
             {
                 File.AppendAllText(log,"\n"+await Core.ExecuteScriptAsync("""

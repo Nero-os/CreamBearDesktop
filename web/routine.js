@@ -79,6 +79,8 @@ const routine=(()=>{
       const box=add(body,'div','card cloudLesson');
       add(box,'small','',c.topic+'　·　'+c.stamp+'　·　读过 '+c.count+' 次');
       add(box,'h3','',c.title);add(box,'div','',c.body);
+      const more=button(box,'带到好奇心小站追问 ›',()=>{go('explore');explore.ask(c.title)});
+      more.className='expLink';
     }
   }
   function prefs(){

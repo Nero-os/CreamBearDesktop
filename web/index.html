@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="companion.css">
 <link rel="stylesheet" href="growth.css">
 <link rel="stylesheet" href="routine.css">
+<link rel="stylesheet" href="explore.css">
 </head><body>
 <main>
   <aside id="scene">
@@ -169,7 +170,10 @@
         <button id="idleSense"><span><i data-icon="cup"></i>活动状态</span><b></b><small></small></button>
         <button id="taskSense"><span><i data-icon="terminal"></i>Codex</span><b></b><small></small></button>
       </div>
-      <button id="showRoutine"><i data-icon="moon"></i><span><b>小熊的云端生活</b><small>今日计划 · 知识卡 · 云端日记</small></span><i data-icon="arrow"></i></button>
+      <div id="bearWorld">
+        <button id="showExplore"><i data-icon="compass"></i><span><b>好奇心小站</b><small id="exploreCount">提问与探索</small></span><i data-icon="arrow"></i></button>
+        <button id="showRoutine"><i data-icon="moon"></i><span><b>小熊的云端生活</b><small>今日计划 · 云端日记</small></span><i data-icon="arrow"></i></button>
+      </div>
       <div class="card" id="quietPlan">
         <div class="row"><b>免打扰时段</b><button id="newSlot" class="small"><i data-icon="plus"></i>添加时段</button></div>
         <div id="slotList"></div>
@@ -179,6 +183,16 @@
         <div class="row"><b>提醒记录 <span id="feedCount"></span></b><button class="small" id="feedAction"></button></div>
         <p id="feedHint"></p><div id="feedList"></div>
       </div>
+    </section>
+    <section id="explore" class="panel">
+      <div class="row"><button class="small" id="exploreBack">‹ 陪伴</button><h1>好奇心小站</h1>
+        <button class="small" id="askBear"><i data-icon="plus"></i>提问</button></div>
+      <div id="exploreTabs">
+        <button data-explore="news">新发现</button><button data-explore="library">探索档案</button>
+        <button data-explore="interests">兴趣与设置</button>
+      </div>
+      <div class="row" id="expProgress" hidden><span role="status"></span><button class="small" id="expCancel">停止</button></div>
+      <div id="exploreBody"></div>
     </section>
     <section id="routine" class="panel">
       <div class="row"><button id="backHome" class="small">‹ 陪伴</button><h1>云端生活</h1>
@@ -195,7 +209,7 @@
         <button class="small" id="routineLink">打开连接设置</button></div>
     </section>
     <section id="settings" class="panel">
-      <div class="row"><h1>设置</h1><small>Cream Bear · 1.0.0</small></div>
+      <div class="row"><h1>设置</h1><small>Cream Bear · 1.1.0</small></div>
       <button id="privacyLink" class="summary"><i data-icon="shield"></i><span><b>陪伴与权限</b><small>前台应用、空闲时间、麦克风、截图与文件</small></span><i data-icon="arrow"></i></button>
       <div class="card" id="voiceSettings">
         <div class="row"><b>小熊的声音</b><button class="small" id="sample"><i data-icon="audio"></i>试听</button></div>
@@ -318,5 +332,11 @@
   </article>
 </main>
 <dialog id="bookDialog"><form id="bookForm"></form></dialog>
-<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="companion.js"></script><script src="growth.js"></script><script src="routine.js"></script><script src="memory.js"></script>
+<dialog id="exploreDialog"><form id="askForm"><b>想和我一起查什么？</b>
+  <label>公开关键词<input id="expTerm" placeholder="例如，逐帧动画" maxlength="40" required></label>
+  <p>将这个词发给中文维基百科和 Microsoft Learn。请勿输入隐私信息。只查这一次，不会开启每日联网。</p>
+  <small id="expQuota"></small>
+  <div class="end"><button type="button" class="small" id="askClose">取消</button><button class="primary" id="lookup">联网查阅</button></div>
+</form></dialog>
+<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="companion.js"></script><script src="growth.js"></script><script src="routine.js"></script><script src="explore.js"></script><script src="memory.js"></script>
 </body></html>

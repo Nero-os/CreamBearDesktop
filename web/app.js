@@ -2,6 +2,7 @@
 const $=s=>document.querySelector(s);
 const send=(type, data={})=>window.chrome.webview.postMessage({type,...data});
 const glyphs={
+  compass:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-2.5 5.5L8 16l2.5-5.5Z',
   leaf:'M20.5 3C17 5 10 2 5 8c-4 5-.5 12 5.5 12C18 20 22 13 20.5 3ZM3 22q5-8 12-12',
   shield:'M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 12l3 3 5-6',
   cup:'M3 8h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6ZM17 9h2a3 3 0 1 1 0 6h-2M6 2v2M10 2v2M14 2v2M3 22h15',
@@ -68,7 +69,8 @@ $('#yes').onclick=()=>{$('dialog').close();modalAction()};
 function go(id){
   if(id!=='chat')media.stop();
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('active',s.id===id));
-  document.querySelectorAll('[data-tab]').forEach(s=>s.classList.toggle('active',s.dataset.tab===(id==='routine'?'companion':id)));
+  document.querySelectorAll('[data-tab]').forEach(s=>s.classList.toggle('active',s.dataset.tab===(['explore','routine'].includes(id)?'companion':id)));
+  if(id==='explore')explore.open();
   if(id==='routine')routine.open();
   if(id==='tasks') {drawTasks();send('refresh')}
   if(id==='chat') bottom();
@@ -290,6 +292,7 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
     case 'tasks':tasks=d.rows;drawTasks();life.tasks();companion.draw();break;
     case 'growth':growth.receive(d.book);break;
     case 'routine':routine.receive(d.state);break;
+    case 'exploration':explore.receive(d);break;
     case 'presence':companion.presence(d.status);break;
     case 'inbox':companion.inbox(d);break;
     case 'discardAttachment':media.release();break;
@@ -318,6 +321,7 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
       motion('nod');break;
     case 'reply':media.release();busy(false);line(d.text,false,'奶油小熊');break;
     case 'error':
+      if(d.action==='explore'){explore.error(d.text);break}
       if(d.action==='routine'){routine.error(d.text);break}
       if(d.action==='companion'){companion.error(d.text);break}
       if(media.error(d))break;

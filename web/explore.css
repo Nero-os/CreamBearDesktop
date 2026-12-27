@@ -1,0 +1,40 @@
+#bearWorld{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#showExplore,#bearWorld #showRoutine{margin-top:13px;border-radius:15px;padding:13px 11px;gap:9px;justify-content:flex-start;text-align:left}
+#showExplore{background:linear-gradient(110deg,#e3f5f1,#e9ecff);color:#485079}
+#showExplore span{display:grid;flex:1;gap:3px}
+#showExplore i:first-child{background:#ffffffc4;color:#498c9d;padding:10px;border-radius:50%}
+#bearWorld button:hover{box-shadow:0 4px 15px #58457915;filter:saturate(1.25)}
+#exploreTabs{display:flex;margin-top:17px;background:#efecf7;padding:4px;border-radius:14px}
+#exploreTabs button{flex:1;font-size:13px;color:#76688c;border-radius:10px;padding:7px 0}
+#exploreTabs [aria-pressed=true]{background:white;color:var(--accent);box-shadow:0 2px 6px #55348117;font-weight:600}
+#expProgress:not([hidden]){margin-top:14px;font-size:13px;color:#845fa9}
+.expHero{display:grid;grid-template-columns:minmax(0,1fr) 112px;align-items:center;column-gap:10px;background:linear-gradient(125deg,#e3dcff,#f2ebff 58%,#ffe1cc);border-radius:19px;padding:14px 14px 14px 21px;margin-top:15px;color:#45365f}
+.expHero h2{font-size:18px;line-height:1.5;margin:4px 0;overflow-wrap:anywhere}
+.expHero small{color:#7252ab;font-weight:600;letter-spacing:1px;align-self:end}
+.expHero span{font-size:12px;color:#706485;align-self:start}
+.expScope{grid-column:2;grid-row:1/4}
+.expScope svg{width:100%;height:auto;display:block}
+#exploreBody .card{padding:16px 20px;margin-top:14px;overflow-wrap:anywhere}
+#exploreBody .row{gap:10px}
+#exploreBody [aria-pressed=true]{background:#f4edff;color:#7349bf;border-color:#cbb4f6}
+.expStory>.row small{margin-right:auto}
+.expThink,.expText,.expView b{color:#514667;font-size:14px;line-height:1.85;user-select:text}
+.expThink{background:linear-gradient(125deg,#f4f0ff,#fff7ee);border-radius:13px;padding:12px 15px;margin-top:12px;font-size:13px}
+.expThink b{font-size:12px;color:#8357bd}
+.expText{margin:10px 0 4px}
+.expChips,.expFilters,.expRow{display:flex;align-items:center;gap:7px}
+.expChips{margin-top:13px;flex-wrap:wrap}
+.expLink{display:flex;margin-top:10px;color:var(--accent);font-size:12px;text-align:left;overflow-wrap:anywhere}
+.expChips .expLink{margin:0 0 0 auto}
+.expNext .end{margin-top:10px}
+.expFilters{margin-top:15px}.expFilters select{width:110px;font-size:13px}
+.expFilters button{flex:none}
+.expRow{border-bottom:1px solid var(--line);padding:9px 0}
+.expView{display:grid;justify-content:start;text-align:left;flex:1;padding:6px;border-radius:9px;gap:3px;overflow-wrap:anywhere}
+.expView b{font-weight:500;user-select:none}
+.expPrefs select{width:95px;margin:0;padding:5px}
+.expPrefs label{cursor:pointer;margin:15px 0}
+.expRef{margin-top:12px;padding:9px 11px;background:#faf8ff;border-radius:11px}
+.expRef summary{cursor:pointer;font-weight:500;font-size:13px;color:#68549a}
+.expRef .expText{font-size:13px}
+@media(max-width:980px){#bearWorld button i:last-child{display:none}.expHero{grid-template-columns:minmax(0,1fr) 87px}.expHero h2{font-size:16px}#bearWorld small{font-size:11px}#bearWorld #showRoutine,#showExplore{padding:10px 7px;gap:6px}}

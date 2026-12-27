@@ -21,6 +21,13 @@ var root = Directory.CreateTempSubdirectory("CreamBearTests-");
 try {
     CompanionTests.Run(Check,root.FullName);
     GrowthTests.Run(Check,root.FullName);
+    await ExplorationTests.Run(Check,root.FullName);
+    if(args.Contains("--public-reading"))
+    {
+        var sources=await PublicReading.Search("关键帧",CancellationToken.None);
+        foreach(var item in sources)Console.WriteLine(new Uri(item.Url).Host+" "+item.Title);
+        Check(sources.Any() && sources.All(s=>PublicReading.Safe(s.Url)),"live public reading");
+    }
     var route=PetRoute.Plan(-260,-1920,-245,1,10)!;
     Check(route.Direction==-1 && route.Step(0)==0 && route.LeftAt(route.Step(10))==-380 &&
         PetRoute.Plan(10,0,19,1,10)==null,"pet turns at screen edges and stays on narrow screens");
