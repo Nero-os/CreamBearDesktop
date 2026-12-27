@@ -71,7 +71,7 @@ function go(id){
   document.querySelectorAll('[data-tab]').forEach(s=>s.classList.toggle('active',s.dataset.tab===id));
   if(id==='tasks') {drawTasks();send('refresh')}
   if(id==='chat') bottom();
-  if(id==='diary') drawDiary();
+  if(id==='diary'){drawDiary();growth.open()}
   if(id==='memory') memories.open();
   if(id==='companion')companion.draw();
 }
@@ -95,10 +95,10 @@ $('#pat').onclick=pat;
 $('#sleep').onclick=()=>motion(sleeping?'wake':'sleep');
 $('#summary').onclick=()=>go('tasks');
 $('#link').onclick=()=>go('settings');
-$('#jot').onclick=()=>{go('diary');$('#note').focus()};
-$('#clear').onclick=()=>confirmAction('清空本机聊天记录并开始新对话？云端历史会保留。',()=>send('clear'));
+$('#jot').onclick=()=>{go('diary');growth.open('manual');$('#note').focus()};
+$('#clear').onclick=()=>confirmAction('清空本机聊天记录并开始新对话？云端历史和小熊手账会保留。',()=>send('clear'));
 $('#day').textContent='今天  ·  '+day();
-function save(){send('save',{journal:JSON.stringify(journal),history:JSON.stringify(history)})}
+function save(event={}){send('save',{journal:JSON.stringify(journal),history:JSON.stringify(history),...event})}
 function bottom(){const el=$('#conversation');el.scrollTop=el.scrollHeight}
 function drawChat(){
   const parent=$('#messages');parent.replaceChildren();
@@ -121,7 +121,10 @@ function drawChat(){
   bottom();
 }
 function line(text,me=false,source='本机助手'){
-  history.push({text,me,source,time:now()});history=history.slice(-160);drawChat();save();
+  const previous=history.at(-1);
+  const answered=source==='奶油小熊'?'cloud':source==='本机助手'?'local':'';
+  history.push({text,me,source,time:now()});history=history.slice(-160);drawChat();
+  save(!me && previous?.me && answered ? {answered,prompt:previous.text} : {});
   if(!me){
     if(!sleeping)motion('talk');
     if(source!=='连接提示')media.answer(text);
@@ -284,6 +287,7 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
     case 'memory':memories.receive(d);break;
     case 'config':config(d);break;
     case 'tasks':tasks=d.rows;drawTasks();life.tasks();companion.draw();break;
+    case 'growth':growth.receive(d.book);break;
     case 'presence':companion.presence(d.status);break;
     case 'inbox':companion.inbox(d);break;
     case 'discardAttachment':media.release();break;

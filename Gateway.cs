@@ -93,6 +93,7 @@ internal sealed class Profile
     public string Thread { get; set; } = Guid.NewGuid().ToString("N");
     public string Project { get; set; } = Directory.Exists(@"E:\MineAI") ? @"E:\MineAI" : Environment.CurrentDirectory;
     public string Journal { get; set; } = "[]";
+    public GrowthBook Growth { get; set; } = new();
     public string History { get; set; } = "[]";
     public bool Notify { get; set; }
     public string Watch { get; set; } = "";

@@ -126,7 +126,7 @@ function drawTasks(){
       button(card,'放入日记草稿',()=>{
         if($('#note').value.trim() || edit!==null){toast('请先保存或取消现有的日记草稿');return}
         if(text.length>8000){toast('日报超过日记长度限制，请选择需要的内容复制');return}
-        $('#note').value=text;go('diary');$('#note').focus();
+        $('#note').value=text;go('diary');growth.open('manual');$('#note').focus();
       }).className='small';
     }
     const [heading,...groups]=text.split('\n\n');

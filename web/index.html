@@ -5,6 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-src 'none'">
 <title>奶油小熊</title><link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="companion.css">
+<link rel="stylesheet" href="growth.css">
 </head><body>
 <main>
   <aside id="scene">
@@ -128,7 +129,13 @@
       <div id="noteList"></div>
     </section>
     <section id="diary" class="panel">
-      <div class="row"><h1>小熊日记</h1><small>仅保存在本机</small></div>
+      <div class="row"><h1>小熊日记</h1><button id="bookOptions" class="small"><i data-icon="shield"></i>记录设置</button></div>
+      <div id="bookTabs">
+        <button data-book="days">小熊手账</button><button data-book="week">周回顾</button>
+        <button data-book="grow">成长</button><button data-book="manual">我的手记</button>
+      </div>
+      <div id="bookBody"></div>
+      <div id="manualDiary" hidden>
       <form class="card" id="journal">
         <div class="row"><b id="date"></b><div id="moods"></div></div>
         <textarea id="note" placeholder="今天有什么值得记住的事？" rows="5" maxlength="8000" required></textarea>
@@ -136,6 +143,7 @@
           <button class="primary">保存日记</button></div>
       </form>
       <div id="entries"></div>
+      </div>
     </section>
     <section id="companion" class="panel">
       <div class="row"><h1>陪伴</h1><button id="privacy" class="small"><i data-icon="shield"></i>权限中心</button></div>
@@ -171,7 +179,7 @@
       </div>
     </section>
     <section id="settings" class="panel">
-      <div class="row"><h1>设置</h1><small>Cream Bear · 0.8.0</small></div>
+      <div class="row"><h1>设置</h1><small>Cream Bear · 0.9.0</small></div>
       <button id="privacyLink" class="summary"><i data-icon="shield"></i><span><b>陪伴与权限</b><small>前台应用、空闲时间、麦克风、截图与文件</small></span><i data-icon="arrow"></i></button>
       <div class="card" id="voiceSettings">
         <div class="row"><b>小熊的声音</b><button class="small" id="sample"><i data-icon="audio"></i>试听</button></div>
@@ -293,5 +301,6 @@
     </dialog>
   </article>
 </main>
-<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="companion.js"></script><script src="memory.js"></script>
+<dialog id="bookDialog"><form id="bookForm"></form></dialog>
+<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="companion.js"></script><script src="growth.js"></script><script src="memory.js"></script>
 </body></html>

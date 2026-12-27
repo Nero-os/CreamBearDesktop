@@ -390,9 +390,26 @@ internal sealed class Desktop : Window
             Post(new {type="tasks",rows});
             _ = Share(rows);
             Brief(rows);
+            var observed=profile.Growth.Observe(rows,DateTimeOffset.Now);
+            if(observed!=profile.Growth)
+            {
+                try { SaveGrowth(observed); }
+                catch { Post(new {type="notice",text="无法保存小熊日记，请检查本机存储。"}); }
+            }
         }
         catch { Post(new {type="notice",text="无法读取本地 Codex 记录。"}); }
         finally { scanning = false; }
+    }
+
+    void ShowGrowth()=>Post(new {type="growth",book=profile.Growth});
+
+    void SaveGrowth(GrowthBook book)
+    {
+        var old=profile.Growth;
+        profile.Growth=book;
+        try {profile.Save(FileName);}
+        catch {profile.Growth=old;throw;}
+        if(book!=old)ShowGrowth();
     }
 
     async void Receive(object? sender, CoreWebView2WebMessageReceivedEventArgs ev)
@@ -413,6 +430,7 @@ internal sealed class Desktop : Window
                     voice.List();
                     Sync();
                     Post(new {type="init",profile.Journal,profile.History,profile.Memories});
+                    ShowGrowth();
                     UpdateCompanion(force:true);
                     Inbox();
                     if (preview != null) { await Preview(); break; }
@@ -477,6 +495,7 @@ internal sealed class Desktop : Window
                     profile.ShareProgress = Flag("enabled") && profile.Cloud.Provider=="paired";
                     profile.Save(FileName); Sync(); nextPush=default; await Scan(); break;
                 case "preferences":
+                    if(profile.Monitor!=Flag("monitor"))profile.Growth=profile.Growth with {Since=DateTimeOffset.Now};
                     profile.Notify = Flag("notify"); profile.Monitor = Flag("monitor");
                     if(!profile.Notify || !profile.Monitor){companion.Clear();Inbox();}
                     profile.Save(FileName); Sync(); await Scan(); break;
@@ -514,8 +533,13 @@ internal sealed class Desktop : Window
                     }
                     finally { memoryBusy=false; }
                     break;
+                case "growth":
+                    var bookChange=msg.GetProperty("change").Deserialize<GrowthChange>(JsonSerializerOptions.Web);
+                    if(bookChange!=null)SaveGrowth(profile.Growth.Change(bookChange,DateTimeOffset.Now));
+                    break;
                 case "save":
-                    profile.Journal = Get("journal"); profile.History = Get("history"); profile.Save(FileName); break;
+                    profile.Journal = Get("journal"); profile.History = Get("history");
+                    SaveGrowth(profile.Growth.Answer(Get("answered"),Get("prompt"),DateTimeOffset.Now)); break;
                 case "clear":
                     profile.Thread = Guid.NewGuid().ToString("N");
                     profile.History = "[]"; profile.Save(FileName); Post(new {type="clear"}); break;
@@ -677,7 +701,7 @@ internal sealed class Desktop : Window
             File.AppendAllText(log,"\nsynthetic wake and dictation: "+recognized);
         }
         catch(Exception e){File.AppendAllText(log,"\nmedia check: "+e);}
-        foreach (string name in new[]{"chat","attachment","companion","permissions","tasks","daily","memory","diary","settings","life","pet","perched","perchMenu"})
+        foreach (string name in new[]{"chat","attachment","companion","permissions","tasks","daily","memory","diary","week","growth","settings","life","pet","perched","perchMenu"})
         {
             if (name == "pet")
             {
@@ -716,11 +740,58 @@ internal sealed class Desktop : Window
                 await Core.ExecuteScriptAsync("motion('proud')");
                 await Task.Delay(620);
             }
+            else if(name=="diary")
+            {
+                var demo=new GrowthBook {Since=time.AddDays(-10)};
+                for(int i=7;i>=0;i--)
+                {
+                    var when=time.AddDays(-i);
+                    for(int j=0;j<1+(i+1)%3;j++)demo=demo.Answer("local",i%2==0?"桌宠动画":"语音",when);
+                    if(i%3==0)demo=demo.Observe([new Activity("demo","","Live2D 动画","complete",when,when,
+                        [new Round(when,when,"complete")])],time);
+                }
+                demo=demo.Change(new("goal",Label:"一起学做桌宠动画",Target:5),time);
+                profile.Growth=demo.Change(new("step",demo.Goals[0].Id,"练习眨眼"),time)
+                    .Change(new("date",Label:"第一次见面",Date:time.AddDays(-7).ToString("yyyy-MM-dd")),time);
+                ShowGrowth();
+                Post(new {type="navigate",tab=name});
+            }
+            else if(name=="week" || name=="growth")
+            {
+                var view=name=="week"?"week":"grow";
+                await Core.ExecuteScriptAsync($"$('[data-book={view}]').click()");
+            }
             else if(name=="daily")await Core.ExecuteScriptAsync("document.querySelector('[data-view=daily]').click()");
             else Post(new {type="navigate",tab=name});
             await Task.Delay(500);
             using var stream = File.Create(Path.Combine(root,name+".png"));
             await Core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+            if(name=="growth")
+            {
+                File.AppendAllText(log,"\n"+await Core.ExecuteScriptAsync("""
+                    (()=>{
+                      const goals=$('.bookItem progress').value===1 && $('#bookBody').innerText.includes('第一次见面');
+                      $('.bookTags button').click();
+                      const tags=$('.bookNav').innerText.includes('天') && $('.bookEvidence').innerText.includes('来源');
+                      $('.bookCard .bookLink').click();
+                      const story=$('#noteBody').value;
+                      const onlyFacts=$('#noteDialog').open && !story.includes('创作') && !$('#publish').checked;
+                      const mixed=story.includes('回复') && story.includes('Codex') && story.includes('Live2D');
+                      $('#closeNote').click();$('[data-book=week]').click();
+                      const chart=document.querySelectorAll('.bookChart button').length===7;
+                      $('.bookChart button:not(:disabled)').click();
+                      const jump=!!$('.bookIdea');
+                      $('#bookOptions').click();
+                      const settings=$('#bookBody').innerText.includes('加密保存');
+                      $('[data-book=grow]').click();$('.bookItem button').click();
+                      $('#bookForm input').value='第二步';$('#bookForm').requestSubmit();
+                      return {goals,tags,onlyFacts,mixed,chart,jump,settings};
+                    })()
+                    """));
+                await Task.Delay(300);
+                File.AppendAllText(log,"\ngrowth step: "+await Core.ExecuteScriptAsync(
+                    "$('.bookItem progress').value===2 && $('.bookItem details').textContent.includes('第二步')"));
+            }
             if(name=="permissions")
             {
                 var controls=await Core.ExecuteScriptAsync("""
@@ -858,6 +929,8 @@ internal sealed class Desktop : Window
             await Core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
         File.AppendAllText(log,"\n"+notes);
         File.AppendAllText(log,"\n"+check+"\nprofile saved: "+File.Exists(FileName));
+        var saved=Profile.Load(FileName).Growth;
+        File.AppendAllText(log,"\nnew local reply: "+(saved.Days.Values.SelectMany(d=>d).Count(x=>x.Topics.Contains("Codex"))==1));
         Close();
     }
 }
