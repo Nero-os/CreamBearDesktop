@@ -7,7 +7,7 @@ base = Path(__file__).parent
 pub = sys.argv[1].strip()
 assert re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/=]{68} creambear-desktop",pub)
 bridge = (base/"bridge.py").read_text(encoding="utf8")
-install = (base/"install.py").read_text(encoding="utf8")
+install = (base/"timer.py").read_text(encoding="utf8")+"\n"+(base/"install.py").read_text(encoding="utf8")
 compile(bridge,"bridge.py","exec")
 assert "'''" not in bridge
 notice = (base.parent/"LICENSE").read_text(encoding="utf8")

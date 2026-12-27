@@ -68,7 +68,8 @@ $('#yes').onclick=()=>{$('dialog').close();modalAction()};
 function go(id){
   if(id!=='chat')media.stop();
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('active',s.id===id));
-  document.querySelectorAll('[data-tab]').forEach(s=>s.classList.toggle('active',s.dataset.tab===id));
+  document.querySelectorAll('[data-tab]').forEach(s=>s.classList.toggle('active',s.dataset.tab===(id==='routine'?'companion':id)));
+  if(id==='routine')routine.open();
   if(id==='tasks') {drawTasks();send('refresh')}
   if(id==='chat') bottom();
   if(id==='diary'){drawDiary();growth.open()}
@@ -288,6 +289,7 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
     case 'config':config(d);break;
     case 'tasks':tasks=d.rows;drawTasks();life.tasks();companion.draw();break;
     case 'growth':growth.receive(d.book);break;
+    case 'routine':routine.receive(d.state);break;
     case 'presence':companion.presence(d.status);break;
     case 'inbox':companion.inbox(d);break;
     case 'discardAttachment':media.release();break;
@@ -316,6 +318,7 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
       motion('nod');break;
     case 'reply':media.release();busy(false);line(d.text,false,'奶油小熊');break;
     case 'error':
+      if(d.action==='routine'){routine.error(d.text);break}
       if(d.action==='companion'){companion.error(d.text);break}
       if(media.error(d))break;
       if(d.action==='memory')memories.error(d.text);

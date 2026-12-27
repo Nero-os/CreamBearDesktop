@@ -1,0 +1,26 @@
+#showRoutine{width:100%;text-align:left;justify-content:flex-start;gap:13px;padding:13px 17px;margin-top:14px;color:#524275;background:linear-gradient(115deg,#e9e4ff,#fff1e6);border-radius:16px}
+#showRoutine span{display:grid;gap:3px;flex:1}#showRoutine i:first-child{border-radius:50%;background:#ffffffbd;padding:10px;color:#7963be}
+#routineStatus:not(:empty){margin-top:16px;color:#815c94;font-size:13px}
+#nightSky{display:flex;align-items:center;justify-content:space-between;position:relative;overflow:hidden;margin:18px 0 14px;padding:20px 23px;border-radius:19px;color:white;
+background:radial-gradient(ellipse at 97% 120%,#f5b6c6,transparent 63%),linear-gradient(120deg,#59509f,#9882d9)}
+#nightSky small,#nightSky span{color:#f5f1ff;font-size:12px}#nightSky h2{font-size:18px;margin:6px 0}
+.nightMoon{width:62px;height:62px;border-radius:50%;box-shadow:-13px 5px 0 -2px #fff2bb;color:#fff4c2;font-size:24px;text-align:center;transform:rotate(-20deg)}
+.nightMoon:before,.nightMoon:after{content:'✦';position:absolute;font-size:13px;left:-43px;top:13px}.nightMoon:after{left:43px;top:35px}
+#routineTabs{display:flex;gap:4px;background:#f1edf9;padding:4px;border-radius:13px}
+#routineTabs button{flex:1;font-size:13px;padding:7px 0;border-radius:10px;color:#76688c}
+#routineTabs button[aria-pressed=true]{font-weight:600;color:var(--accent);background:white;box-shadow:0 2px 4px #52427512}
+#routineBody .card{padding:16px 20px;margin-top:13px}
+.planRow{display:grid;grid-template-columns:56px 1fr;font-size:13px}
+.planRow>div{border-left:2px solid #ece6f6;position:relative;padding:0 0 17px 20px}
+.planRow:last-child>div{border-color:transparent;padding-bottom:0}
+.planRow>div:before{content:'';position:absolute;left:-6px;top:6px;width:10px;height:10px;border-radius:50%;background:#e2dced;box-shadow:0 0 0 3px white}
+.planRow.done>div:before{background:#55b59d}.planRow.due>div:before{background:#a488ed}
+.planRow.done small{color:#32816d}.planRow.due small,.planRow time{color:var(--accent)}
+.planRow.off b,.planRow.off time{color:#968faa;font-weight:400}
+.planRow p,.cloudEntry p{color:#705f81;margin:5px 0;user-select:text}
+.cloudEntry summary{cursor:pointer;font-weight:600}.cloudEntry b{font-size:13px;display:block;margin-top:14px;color:#7e64c4}
+.cloudLesson h3{margin:5px 0}.cloudLesson div{user-select:text}
+.cloudPrefs label{cursor:pointer;margin:10px 0}.cloudPrefs input[type=number]{width:80px}
+.topicChoices{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 16px}
+.topicChoices button{border:1px solid #e3dff2;border-radius:15px;font-size:12px;padding:4px 11px}
+.topicChoices button[aria-pressed=true]{background:#f1ebff;color:var(--accent);border-color:#aa93eb}

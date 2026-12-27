@@ -91,12 +91,13 @@ def install(public,source):
         if data is not None:
             (backup/p.name).write_bytes(data)
     print("Backup:",backup,flush=True)
+    restore=None
     try:
         for p,content in files.items():
             replace(p,content.encode())
         tool=subprocess.run(["/usr/bin/python3","-I",str(D/"bridge.py"),"mcp"],
             input='{"id":1,"method":"tools/list"}\n',capture_output=True,text=True,timeout=10)
-        if "get_codex_status" not in tool.stdout:
+        if "get_creambear_life" not in tool.stdout:
             raise RuntimeError("MCP check failed")
         subprocess.run(SERVICE+["restart","hermes-gateway"],check=True,timeout=120)
         for _ in range(30):
@@ -105,10 +106,13 @@ def install(public,source):
                 input='{"op":"probe"}\n',env=dict(os.environ,SSH_ORIGINAL_COMMAND="creambear"),
                 capture_output=True,text=True,timeout=10)
             if check.returncode==0 and json.loads(check.stdout).get("ok"):
+                restore=start_clock(backup)
                 print("CREAMBEAR_READY")
                 return
         raise RuntimeError("Hermes API not ready")
     except BaseException as exc:
+        if restore:
+            restore()
         for p,data in before.items():
             if data is not None:
                 replace(p,data)

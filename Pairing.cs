@@ -54,6 +54,14 @@ internal sealed class Pairing(string root)
             ?? throw new InvalidDataException("记忆列表不完整，请刷新。");
     }
 
+    public async Task<JsonElement> Routine(JsonElement msg,CancellationToken ct)
+    {
+        var save=msg.GetProperty("action").GetString()=="save";
+        return await Exchange(save
+            ? new {op="life",action="save",rev=msg.GetProperty("rev").GetInt32(),options=msg.GetProperty("options")}
+            : (object)new {op="life",action="list"},ct,false,routine:true);
+    }
+
     public async Task<string> Vision(string text,string thread,string image,CancellationToken ct)
     {
         // Never send pixels to an older bridge that might silently ignore the image.
@@ -63,7 +71,7 @@ internal sealed class Pairing(string root)
         return await Request(new {op="vision",thread,text,image},ct,true);
     }
 
-    async Task<JsonElement> Exchange(object data,CancellationToken ct,bool chat,int timeout=22)
+    async Task<JsonElement> Exchange(object data,CancellationToken ct,bool chat,int timeout=22,bool routine=false)
     {
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(chat?175:timeout));
@@ -97,9 +105,11 @@ internal sealed class Pairing(string root)
                 "http_429" => "请求太频繁，请稍后重试。",
                 "http_400" or "http_413" or "http_422" => "云端拒绝了消息，请核对模型是否支持图片或改用文字。",
                 "conflict" => "云端记忆已变化，请刷新后重新编辑。",
+                "life_conflict" => "生活日程已在其他地方修改，请刷新后再保存。",
                 "duplicate" => "共享空间中已有相同的记忆，请刷新查看。",
                 "full" => "共享空间已满，请先整理记忆。",
                 "locked" => "记忆已锁定，请先解锁。",
+                "invalid" when routine => "请确认云端已升级至 1.0，并检查活动设置。",
                 "invalid" => "请求未被接受，请确认云端已升级至 0.5。",
                 "delivery_failed" => "微信发送失败，请检查 Hermes 微信默认会话及登录状态。",
                 "delivery_unknown" or "duplicate_alert" => "微信送达情况未知，请先检查手机，未自动重发。",

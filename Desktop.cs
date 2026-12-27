@@ -27,7 +27,7 @@ internal sealed class Desktop : Window
     readonly CancellationTokenSource lifetime = new();
     DateTimeOffset nextPush;
     string lastState = "";
-    bool pushing, memoryBusy;
+    bool pushing, memoryBusy, routineBusy;
     string FileName => Path.Combine(root, "user.dat");
     bool pet, scanning, closed;
     Rect bounds;
@@ -533,6 +533,18 @@ internal sealed class Desktop : Window
                     }
                     finally { memoryBusy=false; }
                     break;
+                case "routine":
+                    if(preview!=null || profile.Cloud.Provider!="paired")throw new InvalidDataException("请先连接已配对的 Hermes。");
+                    if(routineBusy)throw new InvalidDataException("正在同步生活日程。");
+                    routineBusy=true;
+                    try
+                    {
+                        var state=await pair.Routine(msg,lifetime.Token);
+                        if(profile.Cloud.Provider!="paired")throw new InvalidDataException("已断开配对。");
+                        Post(new {type="routine",state});
+                    }
+                    finally {routineBusy=false;}
+                    break;
                 case "growth":
                     var bookChange=msg.GetProperty("change").Deserialize<GrowthChange>(JsonSerializerOptions.Web);
                     if(bookChange!=null)SaveGrowth(profile.Growth.Change(bookChange,DateTimeOffset.Now));
@@ -701,7 +713,7 @@ internal sealed class Desktop : Window
             File.AppendAllText(log,"\nsynthetic wake and dictation: "+recognized);
         }
         catch(Exception e){File.AppendAllText(log,"\nmedia check: "+e);}
-        foreach (string name in new[]{"chat","attachment","companion","permissions","tasks","daily","memory","diary","week","growth","settings","life","pet","perched","perchMenu"})
+        foreach (string name in new[]{"chat","attachment","companion","permissions","routine","routinePrefs","tasks","daily","memory","diary","week","growth","settings","life","pet","perched","perchMenu"})
         {
             if (name == "pet")
             {
@@ -725,6 +737,35 @@ internal sealed class Desktop : Window
                 Post(new {type="navigate",tab=name});
             }
             else if(name=="permissions")await Core.ExecuteScriptAsync("$('#privacy').click()");
+            else if(name=="routine")
+            {
+                var labels=new[]{"晨间计划","项目晨报","兴趣学习","任务巡检","知识整理","晚间分享","小熊夜记"};
+                var day=time.ToString("yyyy-MM-dd");
+                var topics=new[]{"绘画","游戏设计","人工智能","桌宠动画"};
+                var lesson="让耳朵比头部晚一点回到原位，可以表现柔软的质感。";
+                Post(new {type="navigate",tab=name});
+                Post(new {type="routine",state=new {day,now="13:25",healthy=true,topics,rev=1,
+                    options=new {enabled=true,tasks=true,memory=false,weixin=false,limit=7,topics},
+                    plan=new[]{8,9,11,14,16,20,23}.Select((hour,i)=>new {hour,name=labels[i],scheduled=true,due=hour>=14}),
+                    cards=new[]{new {topic="桌宠动画",title="跟随动作",body=lesson,stamp=day,count=1}},
+                    events=new[]{new {day,hour=11,stamp="11:00",body=lesson,delivery="仅云端"},
+                        new {day,hour=9,stamp="09:00",body="Codex 快照 · 近期有活动。",delivery="仅云端"},
+                        new {day,hour=8,stamp="08:00",body="昨天留下了 5 条活动记录。今天想学「桌宠动画 · 跟随动作」。",delivery="仅云端"}}
+                }});
+            }
+            else if(name=="routinePrefs")
+                File.AppendAllText(log,"\n"+await Core.ExecuteScriptAsync("""
+                    (()=>{
+                      const timeline=document.querySelectorAll('.planRow.done').length===3 && $('#nextPlan').textContent.includes('14:00');
+                      $('[data-routine=cards]').click();
+                      const cards=$('.cloudLesson').textContent.includes('跟随动作');
+                      $('[data-routine=archive]').click();
+                      const history=$('.cloudEntry').textContent.includes('3 条');
+                      $('[data-routine=prefs]').click();
+                      const optIn=!$('.cloudPrefs input[name=weixin]').checked;
+                      return {timeline,cards,history,optIn};
+                    })()
+                    """));
             else if(name=="attachment")
             {
                 var image=Attachment.Read(Path.Combine(AppContext.BaseDirectory,"web","avatar.png"));

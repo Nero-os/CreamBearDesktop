@@ -16,7 +16,7 @@ import time
 BASE = Path(__file__).resolve().parent
 STATUS = BASE / "status.json"
 API = BASE / "api.key"
-VERSION = "0.7.0"
+VERSION = "1.0.0"
 NAME = "get_codex_status"
 STATES = ("started", "complete", "stopped", "unknown", "paused", "empty","error","waiting","quiet")
 ALERTS = dict(complete="本轮已结束，请在桌面查看成果。", stopped="本轮中断，请检查任务。", error="本轮报错，请检查任务。",
@@ -202,6 +202,161 @@ def status():
             "turn_counts":data.get("counts",{}),
             "stale": now-data["synced"]>180}
 
+
+# A user timer is the only writer of automatic activities. Neither SSH nor MCP
+# accepts commands, URLs, model prompts or free text for the worker.
+BEIJING = dt.timezone(dt.timedelta(hours=8))
+PLAN = [(8,"晨间计划"),(9,"项目晨报"),(11,"兴趣学习"),(14,"任务巡检"),
+        (16,"知识整理"),(20,"晚间分享"),(23,"小熊夜记")]
+DECK = {
+    "绘画":[("明度","把画面缩小并转成灰度，检查主体和背景能否一眼分开。"),
+          ("冷暖","给同一片阴影各试一版冷色和暖色，看看哪种更能衬托光源。"),
+          ("剪影","把角色涂成单色，检查耳朵、手势和姿态是否仍然好认。"),
+          ("负空间","画两只靠近的爪子时，也要观察它们之间那块空白的轮廓。")],
+    "游戏设计":[("反馈","让动作立刻产生可见的反馈，再用一次小变化提示结果。"),
+            ("关卡引导","先让玩家在安全位置学会跳跃，再把同一个动作放到有挑战的地方。"),
+            ("选择","两条路线可以分别奖励探索和速度，让选择和玩法有关。"),
+            ("节奏","一段高强度操作之后，留一个能观察环境和准备下一步的安全区。")],
+    "人工智能":[("检索","先检索相关资料再回答，引用时仍要核对原文是否支持结论。"),
+            ("评估","先留出没参与调试的样例，用它们检查改动是否也能处理新问题。"),
+            ("记忆","把原始经历和推测分开保存，回看时就能知道一句话的依据。"),
+            ("工具权限","给工具限定输入与可执行动作，模型的建议不能替代用户授权。")],
+    "桌宠动画":[("缓入缓出","抬头时慢慢起步，接近目标时减速，能减少突然停住的僵硬感。"),
+            ("跟随动作","让耳朵比头部晚一点回到原位，可以表现柔软的质感。"),
+            ("时间步长","按经过的时间计算动画进度，换刷新率时动作时长才会稳定。"),
+            ("呼吸","把胸口起伏、肩膀和耳朵的相位稍微错开，避免整个人像一块板。")]
+}
+ROUTINE_TOOL = {
+    "name":"get_creambear_life",
+    "description":"只读查看奶油小熊自主生活的北京时间计划、最近经历和知识卡。区分计划与执行记录。不能修改权限或触发活动。",
+    "inputSchema":{"type":"object","properties":{},"additionalProperties":False},
+    "annotations":{"readOnlyHint":True,"openWorldHint":False}
+}
+DEFAULTS = dict(enabled=True, memory=False, tasks=False, weixin=False, limit=7, topics=list(DECK))
+
+def validate(options):
+    if not isinstance(options,dict) or set(options)!=set(DEFAULTS):
+        raise ValueError()
+    if any(type(options[k]) is not bool for k in ("enabled","memory","tasks","weixin")):
+        raise ValueError()
+    if type(options["limit"]) is not int or not 1<=options["limit"]<=7:
+        raise ValueError()
+    topics=options["topics"]
+    if not isinstance(topics,list) or not 1<=len(topics)<=len(DECK) or not all(isinstance(t,str) and t in DECK for t in topics) or len(set(topics))!=len(topics):
+        raise ValueError()
+    return options
+
+def schedule(options):
+    choices=[h for h in (23,11,8,20,16,14,9) if options["tasks"] or h not in (9,14)]
+    if options["weixin"]:
+        choices.remove(20)
+        choices.insert(0,20)
+    return sorted(choices[:options["limit"]])
+
+def choose(db,options):
+    # Prefer the least recently studied topic and then the least reviewed card.
+    states={title:(stamp,count) for title,stamp,count in db.execute("SELECT title,stamp,count FROM cards")}
+    def last(pair):
+        return states.get(pair[0],("",0))[0]
+    topic=min(options["topics"],key=lambda name:max(map(last,DECK[name])))
+    title,body=min(DECK[topic],key=last)
+    return topic,title,body,states.get(title,("",0))[1]
+
+def activity(db,options,day,hour):
+    topic,title,body,repeats=choose(db,options)
+    if hour==8:
+        yesterday=(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()
+        n=db.execute("SELECT count(*) FROM events WHERE day=?",(yesterday,)).fetchone()[0]
+        note=f"昨天留下了 {n} 条活动记录。"
+        if options["memory"]:
+            rows=[r for r in memory({"action":"list"})["items"] if not r["pending"]]
+            changed=sum(dt.datetime.fromtimestamp(r["updated"]/1000,BEIJING).date().isoformat()==yesterday for r in rows)
+            note+=f"共享记忆共 {len(rows)} 条，其中 {changed} 条昨天更新。"
+        return note+(f"今天想学「{topic} · {title}」。" if 11 in schedule(options) else "今天按你选的日程活动。")
+    if hour in (9,14):
+        snap=status()
+        if snap["stale"]:
+            return "没有三分钟内的桌面同步，暂时无法判断项目进度。"
+        return "Codex 快照 · "+snap["state"]+"。"
+    if hour==11:
+        db.execute("INSERT OR REPLACE INTO cards VALUES(?,?,?,?)",(title,topic,day,repeats+1))
+        return ("复习" if repeats else "初读")+f"内置卡片「{topic} · {title}」。{body}"
+    if hour==16:
+        num,total=db.execute("SELECT count(*),coalesce(sum(count),0) FROM cards").fetchone()
+        return f"已收集 {num} 张卡片，复习了 {total-num} 次。下次可以看看「{topic} · {title}」。"
+    if hour==20:
+        # Only vetted, built-in lesson text can enter the optional Weixin digest.
+        card=db.execute("SELECT title,topic FROM cards WHERE stamp=?",(day,)).fetchone()
+        if card:
+            return f"今天读到「{card[0]}」。"+dict(DECK[card[1]])[card[0]]
+        return f"今天想和你分享「{title}」。"+body
+    rows=dict(db.execute("SELECT hour,body FROM events WHERE day=?",(day,)))
+    note=rows.get(11,"今天没有读新卡片。")
+    return f"今天在云端留下 {len(rows)} 条活动记录。"+note+(
+        f" 明天想读「{topic} · {title}」。" if 11 in schedule(options) else " 明天继续按当前日程活动。")
+
+def routine(request=None, *, tick=False, now=None):
+    request=request or {}
+    now=(now or dt.datetime.now(BEIJING)).astimezone(BEIJING)
+    day=now.date().isoformat()
+    path=BASE/"life.sqlite3"
+    if path.is_symlink():
+        raise ValueError()
+    with closing(sqlite3.connect(path,timeout=5)) as db, db:
+        db.row_factory=sqlite3.Row
+        db.executescript("""
+            CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY, rev INTEGER, options TEXT, heartbeat INTEGER);
+            CREATE TABLE IF NOT EXISTS events(day TEXT,hour INTEGER,stamp TEXT,body TEXT,delivery TEXT,PRIMARY KEY(day,hour));
+            CREATE TABLE IF NOT EXISTS cards(title TEXT PRIMARY KEY,topic TEXT,stamp TEXT,count INTEGER);
+        """)
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("INSERT OR IGNORE INTO settings VALUES(1,0,?,0)",(json.dumps(DEFAULTS),))
+        rev,raw,heartbeat=db.execute("SELECT rev,options,heartbeat FROM settings WHERE id=1").fetchone()
+        options=validate(json.loads(raw))
+        if request.get("action")=="save":
+            if type(request.get("rev")) is not int or request["rev"]!=rev:
+                return dict(ok=False,code="life_conflict")
+            options=validate(request["options"])
+            rev+=1
+            db.execute("UPDATE settings SET rev=?,options=? WHERE id=1",(rev,json.dumps(options)))
+        elif request.get("action","list")!="list":
+            raise ValueError()
+        active=schedule(options)
+        hours=[r[0] for r in db.execute("SELECT hour FROM events WHERE day=?",(day,))]
+        if tick:
+            db.execute("UPDATE settings SET heartbeat=? WHERE id=1",(int(now.timestamp()),))
+            cutoff=(now.date()-dt.timedelta(days=29)).isoformat()
+            db.execute("DELETE FROM events WHERE day<?",(cutoff,))
+            hour=now.hour
+            if not options["enabled"] or hour not in active or hour in hours or len(hours)>=options["limit"]:
+                return
+            text=activity(db,options,day,hour)
+            deliver=hour==20 and options["weixin"] and now.minute<15
+            db.execute("INSERT INTO events VALUES(?,?,?,?,?)",(day,hour,now.strftime("%H:%M"),text,
+                       "送达待确认" if deliver else "仅云端"))
+            if deliver:
+                # Commit before sending. An uncertain delivery is never retried.
+                db.commit()
+                try:
+                    result=subprocess.run([str(Path.home()/".local/bin/hermes"),"send","--to","weixin","--file","-"],
+                        input=("奶油小熊 · 晚间分享\n"+text).encode(),capture_output=True,timeout=25)
+                    state="微信已提交" if result.returncode==0 else "微信提交失败"
+                except (OSError,subprocess.TimeoutExpired):
+                    state="送达待确认"
+                db.execute("UPDATE events SET delivery=? WHERE day=? AND hour=20",(state,day))
+            return
+        def rows(sql):
+            return [dict(r) for r in db.execute(sql)]
+        events=rows("SELECT * FROM events ORDER BY day DESC,hour DESC")
+        cards=rows("SELECT * FROM cards ORDER BY stamp DESC")
+        for card in cards:
+            card["body"]=dict(DECK[card["topic"]])[card["title"]]
+        remaining=max(0,options["limit"]-len(hours))
+        todo=[h for h in active if h>=now.hour and h not in hours][:remaining] if options["enabled"] else []
+        return dict(ok=True,version=VERSION,day=day,now=now.strftime("%H:%M"),rev=rev,options=options,
+            healthy=0<=now.timestamp()-heartbeat<900,topics=list(DECK),events=events,cards=cards,
+            plan=[dict(hour=h,name=name,scheduled=h in active,due=h in todo) for h,name in PLAN])
+
 def rpc(msg):
     if "id" not in msg:
         return None
@@ -217,7 +372,12 @@ def rpc(msg):
     elif method == "ping":
         result = {}
     elif method == "tools/list":
-        result = {"tools":[TOOL,RECALL,SUGGEST]}
+        result = {"tools":[TOOL,RECALL,SUGGEST,ROUTINE_TOOL]}
+    elif method=="tools/call" and params.get("name")==ROUTINE_TOOL["name"] and params.get("arguments",{})=={}:
+        state=routine()
+        summary={k:state[k] for k in ("day","now","healthy","plan","cards")}
+        summary.update(enabled=state["options"]["enabled"],events=state["events"][:14])
+        result={"content":[{"type":"text","text":json.dumps(summary,ensure_ascii=False)}]}
     elif method=="tools/call" and params.get("name") in (RECALL["name"],SUGGEST["name"]):
         try:
             value=memory_tool(params["name"],params.get("arguments",{}))
@@ -254,7 +414,7 @@ def api(text=None, thread=None, image=None):
             return {"ok":False,"code":"http_"+str(r.status)}
         body = json.loads(r.read(4194304))
         if text is None:
-            return {"ok":isinstance(body.get("data"),list),"version":VERSION,"status":status(),"vision":True}
+            return {"ok":isinstance(body.get("data"),list),"version":VERSION,"status":status(),"vision":True,"life":True}
         reply = body["choices"][0]["message"]["content"]
         if not isinstance(reply,str) or not reply.strip():
             raise ValueError()
@@ -264,6 +424,8 @@ def api(text=None, thread=None, image=None):
 
 def dispatch(data):
     op = data["op"]
+    if op=="life":
+        return routine(data)
     if op=="notify":
         return notify(data)
     if op=="memory":
@@ -286,7 +448,9 @@ def dispatch(data):
 
 def main():
     os.umask(0o077)
-    if sys.argv[1:] == ["mcp"]:
+    if sys.argv[1:] == ["tick"]:
+        routine(tick=True)
+    elif sys.argv[1:] == ["mcp"]:
         for line in sys.stdin:
             try:
                 reply = rpc(json.loads(line))

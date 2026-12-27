@@ -1,6 +1,6 @@
 # 奶油小熊桌面端
 
-Windows x64 · 0.9.0 · [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
+Windows x64 · 1.0.0 · [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
 
 ## 第一次打开
 
@@ -11,6 +11,25 @@ Windows x64 · 0.9.0 · [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
 - 「聊天」在本地模式支持「你好」「晚安」「摸摸头」「Codex 进度」等固定口令。其他消息保留为输入草稿，连接网关后手动发送。Enter 发送，Shift + Enter 换行。朗读按钮使用本机中文语音包。
 - 「日记」里有小熊手账、周回顾、成长和我的手记。原来的心情日记和日报草稿都在「我的手记」里。
 - 点右上角 × 退出，退出后不再检查任务。
+
+## 自主生活系统
+
+打开「陪伴 → 小熊的云端生活」查看执行记录、下一项计划、知识卡和最近 30 天的云端日记。进入页面或点刷新时读取服务器快照。需要配对版 Hermes 桥接 1.0。微信端可以问「请用 get_creambear_life 告诉我你今天做了什么」。这个 MCP 工具只读，不能更改计划或触发活动。
+
+云端默认开启基础活动。电脑关机或桌面断开配对后仍会运行。要暂停，在「生活设置」取消勾选「开启云端自主生活」并保存到云端。共享记忆统计、Codex 快照和微信发送默认关闭。开启任务巡检前，请在监工页另行开启进度同步。超过 3 分钟未同步时只记录状态未知。暂停后保留历史和知识卡，已提交的消息无法撤回。
+
+| 北京时间 | 云端活动 |
+| --- | --- |
+| 08:00 | 回顾昨天的活动数，选定学习方向。可选统计已确认的共享记忆条数 |
+| 09:00、14:00 | 可选读取监工状态，写入项目晨报和巡检记录 |
+| 11:00 | 在绘画、游戏设计、人工智能、桌宠动画中轮换学习和复习 |
+| 16:00 | 汇总读过的卡片和复习次数，选出下一个主题 |
+| 20:00 | 留下一张知识卡。单独授权后尝试向 Hermes 默认微信会话发送一次 |
+| 23:00 | 根据当日实际活动写夜记，规划下一次学习 |
+
+日程采用固定规则和 16 张内置卡片，不联网搜索，不调用模型，不产生自动推理费用，也不操作 Codex。兴趣方向、每日上限（1～7 次）和可选权限由配对桌面端设置。上限较低时优先保留已授权的微信分享、夜记和学习。微信分享独立于桌面免打扰，20:15 起不补发，结果不确定时不重试。计数按自然日，错过整小时的活动不追补。
+
+用户级 `creambear-life.timer` 每五分钟唤醒一次短任务，暂停时仍维护心跳并清理过期活动。超过 15 分钟没有心跳会在刷新时提示。服务器须保持运行，且 ubuntu 用户的 systemd 管理器须常驻。可用 `systemctl --user status creambear-life.timer` 和 `loginctl show-user ubuntu -p Linger` 排查。设置、活动和学习进度保存在服务器 `~/.hermes/creambear/life.sqlite3`，按用户文件权限保护，未单独加密。可访问该 Hermes 实例工具的会话可以查询日程、最近 14 条活动和知识卡。本机日记、聊天原文和手动目标不会同步到这个库。
 
 ## 自主日记与成长
 
@@ -76,7 +95,7 @@ Windows x64 · 0.9.0 · [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
 
 v0.5 桥接已支持语音转文字、文本文件及 OCR 文字。直接发送图片需要 v0.7 桥接。桌面端会先检查配对能力，旧版不会收到图片。普通 OpenClaw 或 Hermes 网关直连无需此脚本。
 
-在开发目录执行 `python cloud/upgrade.py` 生成 `dist/Upgrade-Vision.txt`，用 ubuntu 账号在 OrcaTerm 中完整粘贴运行。脚本核对旧版本、备份并更换桥接，成功显示 `CREAMBEAR_VISION_READY`。从标准 v0.5 升级无需重启 Hermes。v0.3 或 v0.4 升级会重启用户级网关，微信短暂离线。出现 STOP 时请检查提示，出现 ROLLED_BACK 时已恢复旧程序。新配对使用当前的 `cloud/pack.py` 即可。
+在开发目录执行 `python cloud/upgrade.py` 生成 `dist/Upgrade-Life.txt`，用 ubuntu 账号在 OrcaTerm 中完整粘贴运行。脚本核对旧版本、备份并更换桥接，重启用户级 Hermes 网关加载新工具，安装并验证定时器。微信会短暂离线。成功显示 `CREAMBEAR_LIFE_READY`。出现 STOP 时请检查提示，出现 ROLLED_BACK 时已恢复旧程序。新配对使用 `cloud/pack.py`。本次无需开放公网 API、替换 SSH 密钥或更新 Hermes 软件。
 
 ## Codex 智能监工
 
@@ -104,7 +123,7 @@ v0.5 桥接已支持语音转文字、文本文件及 OCR 文字。直接发送�
 
 在已绑定的微信对话中可问「请调用 creambear 的 get_codex_status，告诉我 Codex 最新进度和最后同步时间，过期请注明」。工具只读取快照，不能执行命令。聊天仍使用 Hermes 自己的模型及工具权限，模型调用可能计费。配对不会让微信、桌面端和 Codex 共享对话历史。
 
-专用 SSH 公钥受服务器 restrict 和强制命令限制，仅处理检查、状态快照、记忆管理、预设提醒和聊天请求。Hermes API 只通过服务器回环地址访问，密钥保留在服务器。MCP 使用 Hermes 本地 stdio 模式，不依赖腾讯云公网连接器。不要把配对程序部署为公开的 HTTP 服务。
+专用 SSH 公钥受服务器 restrict 和强制命令限制，仅处理检查、状态快照、记忆管理、生活日程、预设提醒和聊天请求。Hermes API 只通过服务器回环地址访问，密钥保留在服务器。MCP 使用 Hermes 本地 stdio 模式，不依赖腾讯云公网连接器。不要把配对程序部署为公开的 HTTP 服务。
 
 ### 停用与恢复
 
@@ -153,7 +172,7 @@ v0.5 桥接已支持语音转文字、文本文件及 OCR 文字。直接发送�
 在安装 .NET 10 SDK 的 Windows x64 环境中构建和测试。
 
 ```powershell
-dotnet publish CreamBear.csproj -c Release --no-self-contained -o dist/CreamBear-0.9.0
+dotnet publish CreamBear.csproj -c Release --no-self-contained -o dist/CreamBear-1.0.0
 dotnet run --project tests/Checks.csproj
 python tests/test_cloud.py
 node tests/animation.cjs

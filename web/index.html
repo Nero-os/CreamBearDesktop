@@ -6,6 +6,7 @@
 <title>奶油小熊</title><link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="companion.css">
 <link rel="stylesheet" href="growth.css">
+<link rel="stylesheet" href="routine.css">
 </head><body>
 <main>
   <aside id="scene">
@@ -168,6 +169,7 @@
         <button id="idleSense"><span><i data-icon="cup"></i>活动状态</span><b></b><small></small></button>
         <button id="taskSense"><span><i data-icon="terminal"></i>Codex</span><b></b><small></small></button>
       </div>
+      <button id="showRoutine"><i data-icon="moon"></i><span><b>小熊的云端生活</b><small>今日计划 · 知识卡 · 云端日记</small></span><i data-icon="arrow"></i></button>
       <div class="card" id="quietPlan">
         <div class="row"><b>免打扰时段</b><button id="newSlot" class="small"><i data-icon="plus"></i>添加时段</button></div>
         <div id="slotList"></div>
@@ -178,8 +180,22 @@
         <p id="feedHint"></p><div id="feedList"></div>
       </div>
     </section>
+    <section id="routine" class="panel">
+      <div class="row"><button id="backHome" class="small">‹ 陪伴</button><h1>云端生活</h1>
+        <button id="syncRoutine" class="small"><i data-icon="refresh"></i>刷新</button></div>
+      <div id="routineStatus" role="status"></div>
+      <div id="cloudDays" hidden>
+        <div id="nightSky"><div><small id="cloudTime"></small><h2 id="nextPlan"></h2><span id="cloudCount"></span></div>
+          <div class="nightMoon" aria-hidden="true">✦</div></div>
+        <div id="routineTabs"><button data-routine="today">今日计划</button><button data-routine="cards">知识卡</button>
+          <button data-routine="archive">云端日记</button><button data-routine="prefs">生活设置</button></div>
+        <div id="routineBody"></div>
+      </div>
+      <div id="routineHelp" hidden><p>通过专用配对读取云端日程。聊天记录和本机手账不会上传。</p>
+        <button class="small" id="routineLink">打开连接设置</button></div>
+    </section>
     <section id="settings" class="panel">
-      <div class="row"><h1>设置</h1><small>Cream Bear · 0.9.0</small></div>
+      <div class="row"><h1>设置</h1><small>Cream Bear · 1.0.0</small></div>
       <button id="privacyLink" class="summary"><i data-icon="shield"></i><span><b>陪伴与权限</b><small>前台应用、空闲时间、麦克风、截图与文件</small></span><i data-icon="arrow"></i></button>
       <div class="card" id="voiceSettings">
         <div class="row"><b>小熊的声音</b><button class="small" id="sample"><i data-icon="audio"></i>试听</button></div>
@@ -302,5 +318,5 @@
   </article>
 </main>
 <dialog id="bookDialog"><form id="bookForm"></form></dialog>
-<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="companion.js"></script><script src="growth.js"></script><script src="memory.js"></script>
+<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="companion.js"></script><script src="growth.js"></script><script src="routine.js"></script><script src="memory.js"></script>
 </body></html>
