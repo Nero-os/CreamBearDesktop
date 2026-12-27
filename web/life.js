@@ -30,7 +30,7 @@ const life=(()=>{
     document.body.classList.toggle('thinking',(pending||working&&!window.companionQuiet)&&!held&&!sleeping&&Date.now()>=until);
     const text=held?'被拎起来啦':sleeping?(autoRest==='nap'?'午休中':'睡梦中'):
       signals.walking?'散步中':window.voiceActive&&!pending?'语音中':Date.now()<until?notice:pending?'想一想…':window.companionQuiet?'安静陪伴':working?'陪你工作':
-      perched?'趴一会儿':phase.sleepy&&cfg.petRoutine?'有点困啦':'悠闲中';
+      perched?'趴一会儿':phase.sleepy&&cfg.petRoutine?'有点困啦':window.bearMood?.label||'悠闲中';
     if($('#lifeText').textContent!==text)$('#lifeText').textContent=text;
     $('#petSleep').textContent=sleeping?'叫醒我':'打个盹';
     $('#walkNow').textContent=signals.walking?'停下来':'去散步';
@@ -73,6 +73,7 @@ const life=(()=>{
   };
   $('#perch').onclick=()=>{showMenu(false);send('perch')};
   $('#petSleep').onclick=()=>{showMenu(false);motion(sleeping?'wake':'sleep')};
+  $('#hearBear').onclick=()=>{showMenu(false);innerMind.hear()};
   $('#walkNow').onclick=()=>{
     showMenu(false);
     if(signals.walking)stop();else send('walk',{automatic:false});
@@ -199,7 +200,7 @@ const life=(()=>{
     if(now<nextIdle)return;
     nextIdle=now+18000+Math.random()*18000;
     const actions=working?['think','look']:phase.sleepy&&cfg.petRoutine?
-      ['yawn','dream','stretch']:['look','stretch','dream','yawn','smile'];
+      ['yawn','dream','stretch']:window.bearMood?.actions||['look','stretch','dream','yawn','smile'];
     const choices=actions.filter(x=>x!==previousMove);
     previousMove=choices[Math.floor(Math.random()*choices.length)];
     motion(previousMove,true);

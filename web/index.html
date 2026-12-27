@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="growth.css">
 <link rel="stylesheet" href="routine.css">
 <link rel="stylesheet" href="explore.css">
+<link rel="stylesheet" href="mind.css">
 </head><body>
 <main>
   <aside id="scene">
@@ -27,6 +28,7 @@
       <button data-act="sad">委屈</button><button data-act="proud">得意</button>
       <button id="petSleep">打个盹</button><button id="walkNow">去散步</button>
       <button id="perch">趴在桌边</button><button id="lifeSetup">习惯设置</button>
+      <button id="hearBear"><i data-icon="heart"></i>听听心声</button>
     </div>
     <div class="sleepMark">z ᶻ ᶻ</div>
     <div class="thoughtDots" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -170,6 +172,7 @@
         <button id="idleSense"><span><i data-icon="cup"></i>活动状态</span><b></b><small></small></button>
         <button id="taskSense"><span><i data-icon="terminal"></i>Codex</span><b></b><small></small></button>
       </div>
+      <button id="showMind" class="summary"><i data-icon="heart"></i><span><b>内心世界</b><em id="mindMood"></em><small id="mindHint">看看我在想什么</small></span><i data-icon="arrow"></i></button>
       <div id="bearWorld">
         <button id="showExplore"><i data-icon="compass"></i><span><b>好奇心小站</b><small id="exploreCount">提问与探索</small></span><i data-icon="arrow"></i></button>
         <button id="showRoutine"><i data-icon="moon"></i><span><b>小熊的云端生活</b><small>今日计划 · 云端日记</small></span><i data-icon="arrow"></i></button>
@@ -183,6 +186,11 @@
         <div class="row"><b>提醒记录 <span id="feedCount"></span></b><button class="small" id="feedAction"></button></div>
         <p id="feedHint"></p><div id="feedList"></div>
       </div>
+    </section>
+    <section id="mind" class="panel">
+      <div class="row"><button class="small" id="mindBack">‹ 陪伴</button><h1>内心世界</h1><button class="small" id="mindSettings">偏好</button></div>
+      <div id="mindTabs"><button data-mind="now">此刻</button><button data-mind="past">心声手账</button></div>
+      <div id="mindBody"></div>
     </section>
     <section id="explore" class="panel">
       <div class="row"><button class="small" id="exploreBack">‹ 陪伴</button><h1>好奇心小站</h1>
@@ -209,7 +217,7 @@
         <button class="small" id="routineLink">打开连接设置</button></div>
     </section>
     <section id="settings" class="panel">
-      <div class="row"><h1>设置</h1><small>Cream Bear · 1.1.0</small></div>
+      <div class="row"><h1>设置</h1><small>Cream Bear · 1.2.0</small></div>
       <button id="privacyLink" class="summary"><i data-icon="shield"></i><span><b>陪伴与权限</b><small>前台应用、空闲时间、麦克风、截图与文件</small></span><i data-icon="arrow"></i></button>
       <div class="card" id="voiceSettings">
         <div class="row"><b>小熊的声音</b><button class="small" id="sample"><i data-icon="audio"></i>试听</button></div>
@@ -338,5 +346,5 @@
   <small id="expQuota"></small>
   <div class="end"><button type="button" class="small" id="askClose">取消</button><button class="primary" id="lookup">联网查阅</button></div>
 </form></dialog>
-<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="companion.js"></script><script src="growth.js"></script><script src="routine.js"></script><script src="explore.js"></script><script src="memory.js"></script>
+<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="companion.js"></script><script src="growth.js"></script><script src="routine.js"></script><script src="explore.js"></script><script src="mind.js"></script><script src="memory.js"></script>
 </body></html>

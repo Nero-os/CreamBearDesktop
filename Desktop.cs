@@ -84,7 +84,7 @@ internal sealed class Desktop : Window
             voice.Stop();
         };
         PreviewKeyDown += (_,e) => { if (pet && e.Key == Key.Escape) TogglePet(); };
-        timer.Tick += async (_,_) => { DailyDiscovery(); await Scan(); };
+        timer.Tick += async (_,_) => { MindTick(); DailyDiscovery(); await Scan(); };
         presenceTimer.Tick += (_,_) => UpdateCompanion();
     }
 
@@ -492,6 +492,7 @@ internal sealed class Desktop : Window
                 notice="没有读到在线资料，今天先看离线笔记。";
             }
             SaveDiscovery(state.Record(trail,reason,now,sources,online,parent?.Id??""));
+            Think("read");
         }
         catch(OperationCanceledException){notice="已停止探索。";}
         finally
@@ -499,6 +500,46 @@ internal sealed class Desktop : Window
             exploring=null;
             if(!closed)ShowDiscovery(notice,change.Action);
         }
+    }
+
+    bool mindResting;
+    DateTimeOffset nextThoughtCheck;
+    void ShowMind(string action="")
+    {
+        var mind=profile.Mind;
+        Post(new {type="mind",mind,action,mood=mind.Mood(mindResting),wishText=mind.WishText(),
+            trait=mind.Trait(),chats=profile.Growth.Chats,
+            canReflect=!mindResting && mind.CanReflect(DateTimeOffset.Now,profile.Growth.Chats)});
+    }
+
+    void MindTick()
+    {
+        var now=DateTimeOffset.Now;
+        if(closed || profile.Mind.Paused || (now<nextThoughtCheck && nextThoughtCheck-now<=TimeSpan.FromMinutes(5)))return;
+        nextThoughtCheck=now.AddMinutes(5);
+        Think("tick");
+    }
+
+    void Think(string action)
+    {
+        if(action=="sleep")mindResting=true;
+        if(action=="wake")mindResting=false;
+        var before=profile.Mind;
+        var next=before.Advance(action,DateTimeOffset.Now,mindResting,profile.Growth.Chats);
+        profile.Mind=next;
+        // Meter refreshes need no disk write. Save new thoughts and explicit changes.
+        if(next!=before && (action!="tick" || next.Thoughts!=before.Thoughts))
+        {
+            try {profile.Save(FileName);}
+            catch
+            {
+                profile.Mind=before;
+                ShowMind();
+                Post(new {type="alert",text="这次心声未能保存，请检查本机存储空间。"});
+                return;
+            }
+        }
+        ShowMind(action);
     }
 
     void ShowGrowth()=>Post(new {type="growth",book=profile.Growth});
@@ -532,11 +573,14 @@ internal sealed class Desktop : Window
                     Post(new {type="init",profile.Journal,profile.History,profile.Memories});
                     ShowGrowth();
                     ShowDiscovery();
+                    mindResting=false;
+                    ShowMind();
                     UpdateCompanion(force:true);
                     Inbox();
                     if (preview != null) { await Preview(); break; }
                     presenceTimer.Start();
                     timer.Start();
+                    MindTick();
                     DailyDiscovery();
                     if (Environment.GetCommandLineArgs().Contains("--pair") && pair.Available &&
                         profile.Cloud.Url=="" && !File.Exists(Path.Combine(root,"pair","activated")))
@@ -651,13 +695,31 @@ internal sealed class Desktop : Window
                     }
                     finally {routineBusy=false;}
                     break;
+                case "mind":
+                    var signal=Get("action");
+                    if(signal is "pat" or "sleep" or "wake" or "pause" or "resume" or "swap" or "clear" or "reflect")
+                        Think(signal);
+                    break;
                 case "growth":
                     var bookChange=msg.GetProperty("change").Deserialize<GrowthChange>(JsonSerializerOptions.Web);
-                    if(bookChange!=null)SaveGrowth(profile.Growth.Change(bookChange,DateTimeOffset.Now));
+                    if(bookChange!=null)
+                    {
+                        var previous=profile.Growth;
+                        SaveGrowth(previous.Change(bookChange,DateTimeOffset.Now));
+                        if(bookChange.Action=="step" && previous!=profile.Growth)Think("step");
+                        if(bookChange.Action=="chats")
+                        {
+                            if(!profile.Growth.Chats && profile.Mind.Wish=="chat")Think("swap");
+                            else ShowMind();
+                        }
+                    }
                     break;
                 case "save":
                     profile.Journal = Get("journal"); profile.History = Get("history");
-                    SaveGrowth(profile.Growth.Answer(Get("answered"),Get("prompt"),DateTimeOffset.Now)); break;
+                    SaveGrowth(profile.Growth.Answer(Get("answered"),Get("prompt"),DateTimeOffset.Now));
+                    if(profile.Growth.Chats && Get("answered") is "local" or "cloud")Think("chat");
+                    if(msg.TryGetProperty("jotted",out var jot) && jot.ValueKind==JsonValueKind.True)Think("jot");
+                    break;
                 case "clear":
                     profile.Thread = Guid.NewGuid().ToString("N");
                     profile.History = "[]"; profile.Save(FileName); Post(new {type="clear"}); break;
@@ -819,7 +881,7 @@ internal sealed class Desktop : Window
             File.AppendAllText(log,"\nsynthetic wake and dictation: "+recognized);
         }
         catch(Exception e){File.AppendAllText(log,"\nmedia check: "+e);}
-        foreach (string name in new[]{"chat","attachment","companion","permissions","explore","interests","routine","routinePrefs","tasks","daily","memory","diary","week","growth","settings","life","pet","perched","perchMenu"})
+        foreach (string name in new[]{"chat","attachment","companion","permissions","mind","mindHistory","explore","interests","routine","routinePrefs","tasks","daily","memory","diary","week","growth","settings","life","pet","perched","perchMenu"})
         {
             if (name == "pet")
             {
@@ -843,6 +905,30 @@ internal sealed class Desktop : Window
                 Post(new {type="navigate",tab=name});
             }
             else if(name=="permissions")await Core.ExecuteScriptAsync("$('#privacy').click()");
+            else if(name=="mind")
+            {
+                var sample=new InnerMind();
+                int offset=-100;
+                foreach(var action in new[]{"tick","pat","read","read","jot","read"})
+                {
+                    sample=sample.Advance(action,time.AddMinutes(offset));
+                    offset+=18;
+                }
+                profile.Mind=sample with {Wish="pat"};
+                ShowMind();
+                await Task.Delay(150);
+                await Core.ExecuteScriptAsync("go('companion');$('#showMind').click()");
+            }
+            else if(name=="mindHistory")
+            {
+                var before=profile.Mind.Completed;
+                var meters=await Core.ExecuteScriptAsync("document.querySelectorAll('.mindLevels progress').length===3 && $('#mind').scrollWidth<=$('#mind').clientWidth");
+                await Core.ExecuteScriptAsync("$('.mindWish .primary').click()");
+                await Task.Delay(300);
+                await Core.ExecuteScriptAsync("$('[data-mind=past]').click()");
+                var history=await Core.ExecuteScriptAsync("!!$('.mindNote .mindDone') && !!window.bearMood?.actions");
+                File.AppendAllText(log,$"\nmind meters: {meters}, fulfilled: {profile.Mind.Completed==before+1}, history: {history}");
+            }
             else if(name=="explore")
             {
                 var sample=new Curiosity();
@@ -947,6 +1033,31 @@ internal sealed class Desktop : Window
             await Task.Delay(500);
             using var stream = File.Create(Path.Combine(root,name+".png"));
             await Core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+            if(name=="mindHistory")
+            {
+                await Core.ExecuteScriptAsync("$('[data-mind=now]').click();$('.reflectNow').click()");
+                await Task.Delay(250);
+                var reflected=await Core.ExecuteScriptAsync("!$('.reflectNow') && !!$('.mindSky p').textContent");
+                await Core.ExecuteScriptAsync("$('#mindSettings').click();$('#mindBody .row button').click()");
+                await Task.Delay(250);
+                var paused=profile.Mind.Paused;
+                await Core.ExecuteScriptAsync("$('#mindBody .row button').click()");
+                await Task.Delay(250);
+                File.AppendAllText(log,$"\nreflection: {reflected}, paused: {paused}, resumed: {!profile.Mind.Paused}");
+            }
+            if(name=="pet")
+            {
+                File.AppendAllText(log,"\n"+await Core.ExecuteScriptAsync("""
+                    (()=>{
+                      if($('#lifeMenu').hidden)$('#lifeBadge').click();
+                      const r=$('#hearBear').getBoundingClientRect();
+                      const fits=r.height>0 && r.bottom<=innerHeight;
+                      $('#hearBear').click();
+                      return {fits,thought:$('#petLabel').classList.contains('show') && $('#lifeMenu').hidden};
+                    })()
+                    """));
+                await Core.ExecuteScriptAsync("clearTimeout(petTimeout);$('#petLabel').classList.remove('show');$('#petLabel').textContent='双击我回到小屋'");
+            }
             if(name=="routinePrefs")
             {
                 File.AppendAllText(log,"\n"+await Core.ExecuteScriptAsync("""

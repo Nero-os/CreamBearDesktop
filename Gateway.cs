@@ -95,6 +95,7 @@ internal sealed class Profile
     public string Journal { get; set; } = "[]";
     public GrowthBook Growth { get; set; } = new();
     public Curiosity Curiosity {get;set;}=new();
+    public InnerMind Mind {get;set;}=new();
     public string History { get; set; } = "[]";
     public bool Notify { get; set; }
     public string Watch { get; set; } = "";

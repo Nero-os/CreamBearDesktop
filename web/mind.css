@@ -1,0 +1,60 @@
+#hearBear{grid-column:1/-1;color:var(--accent);background:#f4eefc}
+.perched #hearBear{display:none}
+#showMind{margin:12px 0 0;padding:12px 16px;background:linear-gradient(112deg,#f1ecfe,#fff1f1)}
+#showMind>span{min-width:0}
+#mindHint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mindMood{font-size:12px;font-style:normal;margin-left:10px;color:#8b5898}
+#mindTabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin:13px 0 17px}
+#mindTabs button{padding:8px 1px;color:#827696;border-bottom:2px solid transparent}
+#mindTabs button[aria-pressed=true]{border-color:#885dc8;color:var(--accent);font-weight:600}
+#mindBody{container-type:inline-size}
+.mindSky{isolation:isolate;position:relative;padding:20px 32% 22px 23px;border-radius:20px;
+  color:#47345f;background:linear-gradient(116deg,#efeafe 15%,#e7dcff 52%,#ffc9cb);overflow:hidden}
+.mindSky[data-tone=warm]{background:linear-gradient(116deg,#ffefec,#ffdedb,#ffd693)}
+.mindSky[data-tone=dusk]{background:linear-gradient(116deg,#e2e2ff,#c5c2ef,#b899dc)}
+.mindSky[data-tone=still]{background:linear-gradient(116deg,#f2f0f8,#ded7ea)}
+.mindSky:before,.mindSky:after{content:'';position:absolute;width:85%;height:80%;background:#fffffa59;bottom:-63%;border-radius:50%;z-index:-1}
+.mindSky:before{left:-17%;transform:rotate(5deg)}
+.mindSky:after{right:-22%;transform:rotate(-13deg);bottom:-54%}
+.mindSky small{color:#745b8b}
+.mindSky h2{font-size:23px;margin:6px 0 4px;letter-spacing:1px}
+.mindSky p,.mindNote p{font-size:15px;line-height:1.8;margin:5px 0;user-select:text;color:#514168}
+.mindSky .reflectNow{background:#ffffffb8;border-color:#ffffffcc;color:#65499d;margin-top:6px;padding:4px 15px}
+.mindSky .reflectNow:hover{background:white}
+.mindReflect{display:block;color:#8557c2;margin:6px 0}
+.pet #lifeMenu button{padding-block:6px}
+.mindOrbit{position:absolute;right:4%;top:50%;width:min(24%,132px);aspect-ratio:1;transform:translateY(-50%)}
+.mindOrbit div{position:absolute;inset:18%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fffdea 10%,#ffdb95 70%,#f8ab88);box-shadow:0 0 22px #fffbdfb8}
+.mindOrbit div:after{content:'';position:absolute;inset:28% -25%;border:4px solid #fff8eb;border-top-color:transparent;border-radius:50%;transform:rotate(-24deg)}
+.mindOrbit i{position:absolute;top:39%;left:24%;width:7%;height:9%;border-radius:50%;background:#814e50;box-shadow:0 7px 5px 2px #ff9d88}
+.mindOrbit i+i{left:58%}
+.mindOrbit b{position:absolute;left:45%;top:48%;transform:translate(-50%,-50%);color:#814e50}
+.mindOrbit span{position:absolute;color:white;left:4%;top:3%;font-size:22px}
+.mindOrbit span+span{left:83%;top:71%;font-size:16px}
+.mindOrbit span:last-child{left:69%;top:0;font-size:12px}
+.mindLevels{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;padding:20px 6px 6px}
+.mindLevels .row{font-size:13px}
+.mindLevels progress{width:100%;height:7px;display:block;appearance:none;margin-top:9px;--fill:#e288a2}
+.mindLevels>div:nth-child(2) progress{--fill:#61b6ac}
+.mindLevels>div:last-child progress{--fill:#9b80e2}
+.mindLevels progress::-webkit-progress-bar{border-radius:7px;background:#f0ecf7}
+.mindLevels progress::-webkit-progress-value{border-radius:7px;background:var(--fill)}
+.mindWish{padding:16px 20px}
+.mindWish b,.mindNote b{color:var(--accent)}
+.mindWish .row:last-child{gap:10px;margin-top:10px}
+.mindWish strong{font-size:16px;font-weight:500}
+.mindWish .primary{font-size:13px;flex:none}
+.mindLink{padding:3px 5px;border-radius:6px;font-size:13px;color:#7855ba}
+.mindDone{display:inline-block;color:#327763;background:#effbf6;border-radius:8px;padding:3px 9px;margin-top:6px}
+.mindTrait{display:flex;align-items:center;justify-content:space-between;margin:18px 4px 8px;font-size:13px}
+.mindFoot{margin-left:4px}
+.mindNote{position:relative;padding:2px 0 20px 21px;border-left:1px solid #d6c8f2;margin-left:7px}
+.mindNote:before{position:absolute;content:'';width:9px;height:9px;top:9px;left:-5px;border-radius:50%;background:#b093e9;box-shadow:0 0 0 4px #f3eefc}
+.mindNote:nth-child(odd):before{background:#e59aa7;box-shadow:0 0 0 4px #fff0f2}
+.mindFilter{margin-bottom:17px}
+#mindBody .card p{line-height:1.9;color:#655a76}
+@container (max-width:410px){
+  .mindSky{padding:15px 24% 15px 15px}.mindOrbit{width:21%;right:2%}
+  .mindLevels{gap:12px}.mindWish{padding:14px}
+  .mindWish .primary{padding:8px 11px}.mindTrait{flex-wrap:wrap}
+}

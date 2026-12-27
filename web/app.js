@@ -69,7 +69,8 @@ $('#yes').onclick=()=>{$('dialog').close();modalAction()};
 function go(id){
   if(id!=='chat')media.stop();
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('active',s.id===id));
-  document.querySelectorAll('[data-tab]').forEach(s=>s.classList.toggle('active',s.dataset.tab===(['explore','routine'].includes(id)?'companion':id)));
+  document.querySelectorAll('[data-tab]').forEach(s=>s.classList.toggle('active',s.dataset.tab===(['explore','routine','mind'].includes(id)?'companion':id)));
+  if(id==='mind')innerMind.open();
   if(id==='explore')explore.open();
   if(id==='routine')routine.open();
   if(id==='tasks') {drawTasks();send('refresh')}
@@ -86,11 +87,13 @@ for(const key of ['min','quit','choose','refresh']) $('#'+key).onclick=()=>send(
 $('#float').onclick=$('#return').onclick=()=>send('pet');
 function motion(name,automatic=false){
   const waking=sleeping && name!=='sleep';
+  if(waking || !sleeping && name==='sleep')send('mind',{action:waking?'wake':'sleep'});
   sleeping=name==='sleep';window.bear(name);$('#sleep span').textContent=sleeping?'叫醒我':'打个盹';
   life.changed(name,automatic,waking);
 }
-function pat(){
+function pat(interact=true){
   motion('nod');
+  if(interact)send('mind',{action:'pat'});
   const heart=add($('#scene'),'span','heart','♥');
   heart.style.cssText='top:32%;left:64%';setTimeout(()=>heart.remove(),1400);
 }
@@ -171,7 +174,7 @@ $('#composer').onsubmit=e=>{
     }
     if(/^(摸摸头|晚安|你好|早安|你好呀)[！!。~～]*$/.test(text)){
       line(text,true);line(text.startsWith('晚安')?'晚安，做个甜甜的梦吧。':'抱抱！我在呢。');$('#text').value='';
-      if(text.startsWith('晚安'))motion('sleep');else pat();return;
+      if(text.startsWith('晚安'))motion('sleep');else pat(text.startsWith('摸摸头'));return;
     }
     toast('草稿已保留，连接成功后请回到聊天发送。');go('settings');return;
   }
@@ -205,7 +208,7 @@ function drawDiary(){
 $('#journal').onsubmit=e=>{
   e.preventDefault();const text=$('#note').value.trim();if(!text)return;
   if(edit===null)journal.unshift({mood,text,at:Date.now()});else Object.assign(journal[edit],{text,mood});
-  save();resetDraft();motion('nod');toast('已记下这一天');
+  save({jotted:edit===null});resetDraft();motion('nod');toast('已记下这一天');
 };
 
 function prefs(){send('preferences',{monitor:$('#monitor').checked,notify:$('#notify').checked})}
@@ -293,6 +296,7 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
     case 'growth':growth.receive(d.book);break;
     case 'routine':routine.receive(d.state);break;
     case 'exploration':explore.receive(d);break;
+    case 'mind':innerMind.receive(d);break;
     case 'presence':companion.presence(d.status);break;
     case 'inbox':companion.inbox(d);break;
     case 'discardAttachment':media.release();break;
