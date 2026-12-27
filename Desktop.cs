@@ -6,7 +6,7 @@ using System.Net.Http;
 
 namespace CreamBear;
 
-internal sealed class Desktop : Window
+internal sealed partial class Desktop : Window
 {
     readonly WebView2CompositionControl browser = new() { DefaultBackgroundColor = System.Drawing.Color.Transparent };
     readonly string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CreamBearDesktop");
@@ -20,6 +20,7 @@ internal sealed class Desktop : Window
     string? attachmentPermission;
     readonly Forms.NotifyIcon tray = new();
     readonly string? preview;
+    readonly LoginShortcut startup;
     Profile profile = new();
     readonly Voice voice;
     Attachment? attachment;
@@ -46,7 +47,11 @@ internal sealed class Desktop : Window
     {
         var preview = args.Contains("--preview") ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"..","preview")) : null;
         using var mutex = new Mutex(true, @"Local\CreamBearDesktop.Main", out var first);
-        if (!first && preview == null) { MessageBox.Show("奶油小熊已在运行，请从任务栏或托盘打开。"); return; }
+        if (!first && preview == null)
+        {
+            if(!args.Contains("--startup"))MessageBox.Show("奶油小熊已在运行，请从任务栏或托盘打开。");
+            return;
+        }
         var app = new Application();
         app.Run(new Desktop(preview));
     }
@@ -76,6 +81,8 @@ internal sealed class Desktop : Window
             WindowStartupLocation = WindowStartupLocation.Manual;
             Left = -5000; Top = 0;
         }
+        startup=new(preview==null ? Environment.GetFolderPath(Environment.SpecialFolder.Startup)
+            : Directory.CreateDirectory(Path.Combine(root,"startup-test")).FullName,Environment.ProcessPath!);
         pair = new Pairing(root);
         Loaded += Start;
         Closed += (_,_) => {
@@ -124,6 +131,7 @@ internal sealed class Desktop : Window
             Core.SetVirtualHostNameToFolderMapping("creambear.local",Path.Combine(AppContext.BaseDirectory,"web"),
                 CoreWebView2HostResourceAccessKind.Deny);
             Core.WebMessageReceived += Receive;
+            LoadLooks();
             Core.ProcessFailed+=(_,_)=>voice.Stop();
             Core.Navigate(Origin + "index.html");
         }
@@ -553,6 +561,32 @@ internal sealed class Desktop : Window
         if(book!=old)ShowGrowth();
     }
 
+    void StartupState(bool? change=null)
+    {
+        string error="";
+        bool enabled=false,otherVersion=false,available=false;
+        try
+        {
+            if(change.HasValue)startup.Set(change.Value);
+        }
+        catch(Exception ex)
+        {
+            error=ex is InvalidDataException ? ex.Message : "保存失败，请检查 Windows 启动文件夹权限。";
+        }
+        try
+        {
+            (enabled,otherVersion)=startup.Read();
+            available=true;
+            if(change.HasValue && (change!=enabled || otherVersion) && error=="")
+                error="未能应用开机自启设置，请重试。";
+        }
+        catch(Exception ex)
+        {
+            error=ex is InvalidDataException ? ex.Message : "无法读取开机自启设置，请检查 Windows 启动文件夹。";
+        }
+        Post(new {type="startup",enabled,otherVersion,available,error,changed=change.HasValue});
+    }
+
     async void Receive(object? sender, CoreWebView2WebMessageReceivedEventArgs ev)
     {
         if (ev.Source != Origin + "index.html") return;
@@ -570,6 +604,7 @@ internal sealed class Desktop : Window
                     attachment=null;attachmentPermission=null;
                     voice.List();
                     Sync();
+                    ShowLooks();
                     Post(new {type="init",profile.Journal,profile.History,profile.Memories});
                     ShowGrowth();
                     ShowDiscovery();
@@ -640,6 +675,10 @@ internal sealed class Desktop : Window
                 case "share":
                     profile.ShareProgress = Flag("enabled") && profile.Cloud.Provider=="paired";
                     profile.Save(FileName); Sync(); nextPush=default; await Scan(); break;
+                case "look": await ChangeLook(msg); break;
+                case "startup":
+                    StartupState(msg.TryGetProperty("enabled",out var enabled) ? enabled.GetBoolean() : null);
+                    break;
                 case "preferences":
                     if(profile.Monitor!=Flag("monitor"))profile.Growth=profile.Growth with {Since=DateTimeOffset.Now};
                     profile.Notify = Flag("notify"); profile.Monitor = Flag("monitor");
@@ -881,7 +920,7 @@ internal sealed class Desktop : Window
             File.AppendAllText(log,"\nsynthetic wake and dictation: "+recognized);
         }
         catch(Exception e){File.AppendAllText(log,"\nmedia check: "+e);}
-        foreach (string name in new[]{"chat","attachment","companion","permissions","mind","mindHistory","explore","interests","routine","routinePrefs","tasks","daily","memory","diary","week","growth","settings","life","pet","perched","perchMenu"})
+        foreach (string name in new[]{"chat","attachment","companion","permissions","mind","mindHistory","explore","interests","routine","routinePrefs","tasks","daily","memory","diary","week","growth","settings","looks","customPet","life","pet","perched","perchMenu"})
         {
             if (name == "pet")
             {
@@ -997,6 +1036,31 @@ internal sealed class Desktop : Window
                 var image=Attachment.Read(Path.Combine(AppContext.BaseDirectory,"web","avatar.png"));
                 Post(new {type="attachment",image.Id,image.Name,image.Image,image.Text});
             }
+            else if(name=="looks")
+            {
+                await Core.ExecuteScriptAsync("$('#editLooks').click();$('#pickLook').click()");
+                await AwaitLook();
+                await Core.ExecuteScriptAsync("""
+                    $('#lookZoom').value=144;$('#lookZoom').oninput();
+                    $('#lookY').value=18;$('#lookY').oninput();
+                    $('#lookName').value='星空小熊';$('#lookName').oninput({target:$('#lookName')});
+                    $('[data-view-look=pet]').click();$('#lookZoom').value=108;$('#lookZoom').oninput();
+                    $('[data-view-look=main]').click();$('#looks').scrollTop=0;
+                    """);
+            }
+            else if(name=="customPet")
+            {
+                var shown=await Core.ExecuteScriptAsync("$('#portrait img').naturalWidth>0 && $('.avatar').naturalWidth>0 && document.body.classList.contains('customLook')");
+                await Core.ExecuteScriptAsync("$('#applyLook').click()");
+                await AwaitLook();
+                var savedLooks=Wardrobe.Load(LooksFile);
+                var chosen=savedLooks.Find(savedLooks.Active)?.Info;
+                File.AppendAllText(log,$"\ncustom image: {shown}, saved: {chosen?.Main.Zoom==144 && chosen.Pet.Zoom==108}");
+                await Core.ExecuteScriptAsync("$('#lookList button').click();$('#leaveLooks').click()");
+                var undo=await Core.ExecuteScriptAsync("document.body.classList.contains('customLook')");
+                File.AppendAllText(log,$", undo: {undo}");
+                TogglePet();
+            }
             else if(name=="life")
                 await Core.ExecuteScriptAsync("$('#weatherMode').value='snow';$('#weatherMode').onchange();$('#lifeBadge').click()");
             else if(name=="perchMenu")await Core.ExecuteScriptAsync("$('#lifeBadge').click()");
@@ -1033,6 +1097,29 @@ internal sealed class Desktop : Window
             await Task.Delay(500);
             using var stream = File.Create(Path.Combine(root,name+".png"));
             await Core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+            if(name=="customPet")
+            {
+                TogglePet();
+                await Core.ExecuteScriptAsync("$('#editLooks').click();$('#lookList button').click();$('#applyLook').click()");
+                await AwaitLook();
+                var restored=await Core.ExecuteScriptAsync("!document.body.classList.contains('customLook') && $('.avatar').getAttribute('src')==='avatar.png'");
+                await Core.ExecuteScriptAsync("$('#lookList button:last-child').click();$('#removeLook').click();$('#yes').click()");
+                await AwaitLook();
+                File.AppendAllText(log,$", restored: {restored}, removed: {wardrobe.Items.Count==0}");
+                await Core.ExecuteScriptAsync("$('#leaveLooks').click()");
+            }
+            if(name=="settings")
+            {
+                var off=await Core.ExecuteScriptAsync("!$('#autoStart').disabled && !$('#autoStart').checked");
+                await Core.ExecuteScriptAsync("$('#autoStart').click()");
+                await Task.Delay(250);
+                var on=await Core.ExecuteScriptAsync("!$('#autoStart').disabled && $('#autoStart').checked");
+                bool created=startup.Read()==(true,false);
+                await Core.ExecuteScriptAsync("$('#autoStart').click()");
+                await Task.Delay(250);
+                var reset=await Core.ExecuteScriptAsync("!$('#autoStart').disabled && !$('#autoStart').checked");
+                File.AppendAllText(log,$"\nstartup default: {off}, enabled: {on}, created: {created}, disabled: {reset}, removed: {!File.Exists(startup.LinkPath)}");
+            }
             if(name=="mindHistory")
             {
                 await Core.ExecuteScriptAsync("$('[data-mind=now]').click();$('.reflectNow').click()");

@@ -119,6 +119,7 @@
       blend(index.ParamEyeROpen,0,closed);
     }
     function render(now){
+      if(document.body.classList.contains('customLook'))return;
       // Keep the cadence across fractional refresh intervals, skipping missed frames.
       if(now+1<next) return;
       const interval=1000/60;

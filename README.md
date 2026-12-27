@@ -1,6 +1,6 @@
 # 奶油小熊桌面端
 
-Windows x64 · 1.2.0 · [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
+Windows x64 · 1.2.2 · [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
 
 ## 第一次打开
 
@@ -11,6 +11,15 @@ Windows x64 · 1.2.0 · [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)
 - 「聊天」在本地模式支持「你好」「晚安」「摸摸头」「Codex 进度」等固定口令。其他消息保留为输入草稿，连接网关后手动发送。Enter 发送，Shift + Enter 换行。朗读按钮使用本机中文语音包。
 - 「日记」里有小熊手账、周回顾、成长和我的手记。原来的心情日记和日报草稿都在「我的手记」里。
 - 点右上角 × 退出，退出后不再检查任务。
+- 「设置 → 开机自启」默认关闭。开启后在当前用户的 Windows 启动文件夹创建快捷方式，登录后打开小熊主窗口。关闭时只移除本程序创建的启动项。更换程序目录后，可以在这里点「改用当前版本」。若在 Windows「启动应用」中单独禁用了小熊，还需要在那里重新启用。
+
+## 自定义小熊形象
+
+在「设置 → 更换小熊形象」点「导入图片」，选择 PNG、JPG 或 JPEG。每张最多 12 MB 和 3200 万像素，推荐主体居中、四周留白的透明背景 PNG。形象库可保存 6 张自定义图片，原版 Live2D 始终保留。
+
+- 选中形象可预览，分别调整主窗口和桌宠的大小、左右和上下位置，在「头像」调整正方形取景。左右翻转同时作用于三个视图。点「应用形象」后才保存。直接返回设置会放弃预览。
+- 头像用于本机聊天、记忆空间和日记封面。图片形象支持轻微摆动、摸头、打盹、拖动与散步，不含骨骼表情、眨眼和口型。想恢复完整动画，选「原版」并应用。
+- 保存时将图片长边缩至最多 1280 像素，用 Windows 当前账户加密保存在 %LOCALAPPDATA%\CreamBearDesktop\looks.dat，不依赖原图路径，不上传到云端。移除形象不会删除原图。删除正在使用的形象后自动恢复原版。
 
 ## 内心世界与自主思考
 
@@ -195,7 +204,7 @@ v0.5 桥接已支持语音转文字、文本文件及 OCR 文字。直接发送�
 在安装 .NET 10 SDK 的 Windows x64 环境中构建和测试。
 
 ```powershell
-dotnet publish CreamBear.csproj -c Release --no-self-contained -o dist/CreamBear-1.2.0
+dotnet publish CreamBear.csproj -c Release --no-self-contained -o dist/CreamBear-1.2.2
 dotnet run --project tests/Checks.csproj
 python tests/test_cloud.py
 node tests/animation.cjs

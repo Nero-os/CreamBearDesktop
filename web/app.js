@@ -67,10 +67,14 @@ function confirmAction(text,fn){
 $('#no').onclick=()=>$('dialog').close();
 $('#yes').onclick=()=>{$('dialog').close();modalAction()};
 function go(id){
+  if($('#looks').classList.contains('active') && id!=='looks')looks.close();
   if(id!=='chat')media.stop();
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('active',s.id===id));
-  document.querySelectorAll('[data-tab]').forEach(s=>s.classList.toggle('active',s.dataset.tab===(['explore','routine','mind'].includes(id)?'companion':id)));
+  const tab=['explore','routine','mind'].includes(id)?'companion':id==='looks'?'settings':id;
+  document.querySelectorAll('[data-tab]').forEach(s=>s.classList.toggle('active',s.dataset.tab===tab));
+  if(id==='looks')looks.open();
   if(id==='mind')innerMind.open();
+  if(id==='settings')send('startup');
   if(id==='explore')explore.open();
   if(id==='routine')routine.open();
   if(id==='tasks') {drawTasks();send('refresh')}
@@ -90,6 +94,7 @@ function motion(name,automatic=false){
   if(waking || !sleeping && name==='sleep')send('mind',{action:waking?'wake':'sleep'});
   sleeping=name==='sleep';window.bear(name);$('#sleep span').textContent=sleeping?'叫醒我':'打个盹';
   life.changed(name,automatic,waking);
+  looks.motion(name);
 }
 function pat(interact=true){
   motion('nod');
@@ -112,7 +117,7 @@ function drawChat(){
     const row=add(parent,'div','message'+(item.me?' me':''));
     let inner=row;
     if(!item.me){
-      const avatar=add(row,'img','avatar');avatar.src='avatar.png';avatar.alt='';
+      const avatar=add(row,'img','avatar');avatar.src=looks.avatar();avatar.alt='';
       inner=add(row,'div','inner');const sender=add(inner,'div','sender',item.source);
       add(sender,'span','',item.time);
     }
@@ -211,6 +216,25 @@ $('#journal').onsubmit=e=>{
   save({jotted:edit===null});resetDraft();motion('nod');toast('已记下这一天');
 };
 
+function setStartup(enabled){
+  $('#autoStart').disabled=$('#updateStartup').disabled=true;
+  send('startup',{enabled});
+}
+$('#autoStart').onchange=e=>setStartup(e.target.checked);
+$('#updateStartup').onclick=()=>setStartup(true);
+window.addEventListener('focus',()=>{
+  if($('#settings').classList.contains('active'))send('startup');
+});
+function showStartup(d){
+  $('#autoStart').checked=d.enabled;
+  $('#autoStart').disabled=!d.available;
+  $('#updateStartup').hidden=!d.otherVersion;
+  $('#updateStartup').disabled=false;
+  $('#startupHint').textContent=d.error || (d.otherVersion?'启动项指向另一个版本，可切换到当前版本。':
+    d.enabled?'已添加启动项。登录 Windows 后自动打开小熊，请在系统的「启动应用」中保持启用。':
+    '开启后，当前账户登录 Windows 时会自动打开奶油小熊。');
+  if(d.changed && !d.error)toast(d.enabled?'已开启开机自启':'已关闭开机自启');
+}
 function prefs(){send('preferences',{monitor:$('#monitor').checked,notify:$('#notify').checked})}
 $('#alerts').onclick=()=>{$('#notify').checked=!cfg.notify;prefs()};
 $('#monitor').onchange=$('#notify').onchange=prefs;
@@ -292,6 +316,9 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
     case 'init':journal=JSON.parse(d.journal);history=JSON.parse(d.history);memories.init(d.memories);drawDiary();drawChat();break;
     case 'memory':memories.receive(d);break;
     case 'config':config(d);break;
+    case 'startup':showStartup(d);break;
+    case 'looks':looks.receive(d);break;
+    case 'picture':looks.picture(d);break;
     case 'tasks':tasks=d.rows;drawTasks();life.tasks();companion.draw();break;
     case 'growth':growth.receive(d.book);break;
     case 'routine':routine.receive(d.state);break;

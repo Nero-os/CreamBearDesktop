@@ -22,7 +22,7 @@ const growth=(()=>{
     add(box,'strong','',title);
     add(box,'span','',caption);
     const art=add(box,'div','bookArt');
-    add(art,'img','').src='avatar.png';
+    add(art,'img','').src=looks.avatar();
     add(art,'i','').innerHTML=icon('paw');
   }
   function stats(days){

@@ -22,6 +22,8 @@ try {
     CompanionTests.Run(Check,root.FullName);
     GrowthTests.Run(Check,root.FullName);
     MindTests.Run(Check,root.FullName);
+    LoginShortcutTests.Run(Check,root.FullName);
+    WardrobeTests.Run(Check,root.FullName);
     await ExplorationTests.Run(Check,root.FullName);
     if(args.Contains("--public-reading"))
     {

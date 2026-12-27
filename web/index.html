@@ -2,13 +2,14 @@
 <html lang="zh-CN"><head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-src 'none'">
 <title>奶油小熊</title><link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="companion.css">
 <link rel="stylesheet" href="growth.css">
 <link rel="stylesheet" href="routine.css">
 <link rel="stylesheet" href="explore.css">
 <link rel="stylesheet" href="mind.css">
+<link rel="stylesheet" href="looks.css">
 </head><body>
 <main>
   <aside id="scene">
@@ -32,7 +33,7 @@
     </div>
     <div class="sleepMark">z ᶻ ᶻ</div>
     <div class="thoughtDots" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div class="character"><img src="bear.png" alt=""><canvas id="model" aria-label="奶油小熊"></canvas></div>
+    <div class="character"><img src="bear.png" alt=""><div id="portrait"><img alt=""></div><canvas id="model" aria-label="奶油小熊"></canvas></div>
     <div id="petLabel">双击我回到小屋</div>
     <div class="bottom">
       <div class="sig">Cream Bear <span>✦</span></div>
@@ -216,8 +217,41 @@
       <div id="routineHelp" hidden><p>通过专用配对读取云端日程。聊天记录和本机手账不会上传。</p>
         <button class="small" id="routineLink">打开连接设置</button></div>
     </section>
+    <section id="looks" class="panel">
+      <div class="row"><button id="leaveLooks" class="small">‹ 返回设置</button><h1>小熊形象</h1><button class="primary" id="applyLook">应用形象</button></div>
+      <div class="row lookHeader"><b>我的形象 <small id="lookCount"></small></b><button class="small" id="pickLook"><i data-icon="plus"></i>导入图片</button></div>
+      <div id="lookList"></div>
+      <p id="lookHelp" role="status"></p>
+      <div class="card" id="defaultLook">
+        <b>奶油小熊 · 原版 Live2D</b>
+        <p>保留完整的表情、眨眼和口型。选择原版并应用，随时可以换回来。</p>
+      </div>
+      <div class="card" id="lookEditor" hidden>
+        <div class="row"><label>名称 <input id="lookName" maxlength="24" placeholder="给这个形象取个名字"></label>
+          <label><input type="checkbox" id="lookFlip"> 左右翻转</label>
+          <button class="small" id="removeLook">移除</button></div>
+        <div id="lookTabs"><button data-view-look="main">主窗口</button><button data-view-look="pet">桌宠</button><button data-view-look="face">头像</button></div>
+        <div class="lookFrame">
+          <div id="lookSample"><img alt="形象预览"></div>
+          <div id="lookControls">
+            <label>大小<input type="range" min="60" max="220" id="lookZoom"><output></output></label>
+            <label>左右<input type="range" min="-45" max="45" id="lookX"><output></output></label>
+            <label>上下<input type="range" min="-45" max="45" id="lookY"><output></output></label>
+            <label>取景<input type="range" min="0" max="100" id="lookFocus"><output></output></label>
+            <button id="resetFrame">重置取景</button>
+          </div>
+        </div>
+        <small>图片形象支持轻微摆动、摸头和打盹，不含 Live2D 表情和口型。</small>
+      </div>
+    </section>
     <section id="settings" class="panel">
-      <div class="row"><h1>设置</h1><small>Cream Bear · 1.2.0</small></div>
+      <div class="row"><h1>设置</h1><small>Cream Bear · 1.2.2</small></div>
+      <div class="card" id="startupSettings">
+        <label class="row"><b>开机自启</b><input type="checkbox" id="autoStart" aria-describedby="startupHint" disabled></label>
+        <p id="startupHint" role="status">正在读取 Windows 启动项…</p>
+        <button id="updateStartup" class="small" hidden>改用当前版本</button>
+      </div>
+      <button class="summary" id="editLooks"><img alt="" src="avatar.png"><span><b>更换小熊形象</b><small id="currentLook">奶油小熊 · 原版 Live2D</small></span><i data-icon="arrow"></i></button>
       <button id="privacyLink" class="summary"><i data-icon="shield"></i><span><b>陪伴与权限</b><small>前台应用、空闲时间、麦克风、截图与文件</small></span><i data-icon="arrow"></i></button>
       <div class="card" id="voiceSettings">
         <div class="row"><b>小熊的声音</b><button class="small" id="sample"><i data-icon="audio"></i>试听</button></div>
@@ -346,5 +380,5 @@
   <small id="expQuota"></small>
   <div class="end"><button type="button" class="small" id="askClose">取消</button><button class="primary" id="lookup">联网查阅</button></div>
 </form></dialog>
-<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="companion.js"></script><script src="growth.js"></script><script src="routine.js"></script><script src="explore.js"></script><script src="mind.js"></script><script src="memory.js"></script>
+<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="looks.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="companion.js"></script><script src="growth.js"></script><script src="routine.js"></script><script src="explore.js"></script><script src="mind.js"></script><script src="memory.js"></script>
 </body></html>

@@ -94,6 +94,10 @@ label{display:block;margin:11px 0;font-size:13px}input:not([type=checkbox]){disp
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 #result{font-size:13px;color:var(--accent);margin-bottom:10px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#startupSettings{padding:14px 18px}
+#startupSettings label{font-size:14px;margin:0;cursor:pointer}
+#startupHint{margin:4px 0 0;color:#726784}
+#updateStartup{margin-top:9px}
 .pair label{min-width:0;margin-bottom:2px}
 fieldset{border:0;padding:0;margin:0;min-width:0}
 fieldset .row{gap:10px;margin-top:14px}#keyName{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
