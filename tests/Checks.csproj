@@ -11,6 +11,8 @@
     <Compile Include="../Mind.cs" />
     <Compile Include="../LoginShortcut.cs" />
     <Compile Include="../Wardrobe.cs" />
+    <Compile Include="../LivePackage.cs" />
+    <Content Include="../web/model/**/*" Link="model/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
     <Compile Include="../CodexWatch.cs;../Gateway.cs;../SshTarget.cs;../Pairing.cs;../Memory.cs;../PetRoute.cs;../Companion.cs;../Growth.cs;../Curiosity.cs;../PublicReading.cs" />
   </ItemGroup>

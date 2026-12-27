@@ -10,7 +10,7 @@ const looks=(()=>{
     const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(png):Uint8Array.from(atob(png),c=>c.charCodeAt(0));
     pictures.set(id,URL.createObjectURL(new Blob([bytes],{type:'image/png'})));
   }
-  const source=item=>item?pictures.get(item.id):'avatar.png';
+  const source=item=>pictures.get(item?.id)||'avatar.png';
   const avatar=()=>source(shown);
   const visible=()=>panel.classList.contains('active');
   function command(operation,data={}){
@@ -30,6 +30,7 @@ const looks=(()=>{
     }
     shown=item;
     document.body.classList.toggle('customLook',!!item);
+    liveRig.select(item);
     if(!item)return;
     const style=document.body.style;
     style.setProperty('--mirror',item.flip?-1:1);
@@ -73,18 +74,18 @@ const looks=(()=>{
     for(const entry of items){
       const b=button(list,'',()=>choose(entry));
       b.setAttribute('aria-pressed',selected?.id===entry?.id);
-      const img=add(b,'img','');img.alt='';img.src=source(entry);
+      const img=add(b,'img','');img.alt='';img.src=source(entry);img.dataset.lookId=entry?.id||'';
       add(b,'span','',entry?.name||'原版');
       if((entry?.id||'')===state.active)add(b,'small','','使用中');
       else if(entry && entry===state.draft)add(b,'small','','待保存');
     }
     $('#lookCount').textContent=state.items.length+' / '+state.limit;
-    $('#pickLook').disabled=state.items.length>=state.limit;
+    $('#pickLook').disabled=$('#pickModel').disabled=$('#pickFolder').disabled=state.items.length>=state.limit;
     $('#lookHelp').textContent=$('#pickLook').disabled?'形象库已满，移除一个自定义形象后可继续导入。':
-      '支持 12 MB 以内的 PNG 和 JPG，推荐透明背景 PNG。只保存在本机，应用后生效。';
+      '导入 PNG、JPG 或 Live2D 模型（.model3.json、ZIP 或文件夹）。仅保存在本机。';
     $('#lookEditor').hidden=!item;
     $('#defaultLook').hidden=!!item;
-    $('#applyLook').disabled=false;
+    check();
     if(item){
       $('#lookName').value=item.name;
       $('#lookFlip').checked=item.flip;
@@ -95,10 +96,28 @@ const looks=(()=>{
   $('#editLooks').onclick=()=>go('looks');
   $('#leaveLooks').onclick=()=>go('settings');
   $('#pickLook').onclick=()=>command('pick');
+  $('#pickModel').onclick=()=>command('model');
+  $('#pickFolder').onclick=()=>command('folder');
+  function check(){
+    $('#applyLook').disabled=!!selected&&(!selected.name||!!selected.rig&&!liveRig.ready(selected.id));
+  }
+  function ready(id,thumbnail){
+    if(!pictures.has(id)){
+      pictures.set(id,thumbnail);
+      if(shown?.id===id){
+        portrait.src=thumbnail;
+        document.querySelectorAll('.avatar,.persona img,.bookArt img,#editLooks img').forEach(img=>img.src=thumbnail);
+      }
+      const tile=$('#lookList img[data-look-id="'+id+'"]');
+      if(tile)tile.src=thumbnail;
+      if(visible()&&selected?.id===id)sample.src=thumbnail;
+    }
+    check();
+  }
   $('#lookName').oninput=e=>{
     selected.name=e.target.value.trim();
     $('#lookList [aria-pressed=true] span').textContent=selected.name||'未命名';
-    $('#applyLook').disabled=!selected.name;
+    check();
   };
   $('#lookFlip').onchange=e=>{selected.flip=e.target.checked;frame()};
   document.querySelectorAll('[data-view-look]').forEach(b=>b.onclick=()=>{part=b.dataset.viewLook;frame()});
@@ -112,11 +131,12 @@ const looks=(()=>{
     else selected[part]={zoom:100,x:0,y:0};
     frame();
   };
-  $('#applyLook').onclick=()=>command('apply',{look:selected});
+  $('#applyLook').onclick=()=>command('apply',{look:selected,
+    thumbnail:selected?.rig&&state.draft?.id===selected.id?source(selected).split(',')[1]:undefined});
   $('#removeLook').onclick=()=>{
     const id=selected.id;
     if(id===state.draft?.id){command('discard');return}
-    confirmAction('从形象库移除这张图片？不会删除原文件。移除使用中的形象会换回原版。',()=>command('remove',{id}));
+    confirmAction('从形象库移除这个形象？不会删除原文件。移除使用中的形象会换回原版。',()=>command('remove',{id}));
   };
   function receive(d){
     busy=false;panel.inert=false;
@@ -132,7 +152,7 @@ const looks=(()=>{
     if(d.operation==='cancel')return;
     if(visible()){
       choose(d.operation==='pick'?d.draft:active());
-      if(d.operation==='pick')$('#lookEditor').scrollIntoView({block:'nearest'});
+      if(d.operation==='pick')panel.scrollTop=0;
     }else{
       paint(active());
       if(d.draft)command('discard');
@@ -141,6 +161,7 @@ const looks=(()=>{
     if(d.operation==='remove')toast('已移除形象');
   }
   function motion(name){
+    if(shown?.rig){liveRig.play(name);return}
     if(!shown||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     const layer=$('#portrait');
     layer.getAnimations().forEach(a=>a.cancel());
@@ -149,7 +170,7 @@ const looks=(()=>{
       ['smile','proud','surprised','wake'].includes(name)?'translateY(-3%)':'rotate(2.5deg)';
     layer.animate([{transform:'none'},{transform:gesture},{transform:'none'}],{duration:name==='nod'?600:900,easing:'ease-in-out'});
   }
-  return {receive,picture,avatar,motion,
+  return {receive,picture,avatar,motion,ready,check,
     open(){choose(active());panel.scrollTop=0},
     close(){paint(active());if(state.draft&&!busy)command('discard')}
   };

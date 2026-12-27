@@ -33,7 +33,7 @@
     </div>
     <div class="sleepMark">z ᶻ ᶻ</div>
     <div class="thoughtDots" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div class="character"><img src="bear.png" alt=""><div id="portrait"><img alt=""></div><canvas id="model" aria-label="奶油小熊"></canvas></div>
+    <div class="character"><img src="bear.png" alt=""><div id="portrait"><img alt=""></div><canvas id="rigCanvas" aria-hidden="true"></canvas><canvas id="model" aria-label="奶油小熊"></canvas></div>
     <div id="petLabel">双击我回到小屋</div>
     <div class="bottom">
       <div class="sig">Cream Bear <span>✦</span></div>
@@ -219,7 +219,7 @@
     </section>
     <section id="looks" class="panel">
       <div class="row"><button id="leaveLooks" class="small">‹ 返回设置</button><h1>小熊形象</h1><button class="primary" id="applyLook">应用形象</button></div>
-      <div class="row lookHeader"><b>我的形象 <small id="lookCount"></small></b><button class="small" id="pickLook"><i data-icon="plus"></i>导入图片</button></div>
+      <div class="row lookHeader"><b>我的形象 <small id="lookCount"></small></b><button class="small" id="pickLook"><i data-icon="plus"></i>图片</button><button class="small" id="pickModel">Live2D / ZIP</button><button class="small" id="pickFolder"><i data-icon="folder"></i>文件夹</button></div>
       <div id="lookList"></div>
       <p id="lookHelp" role="status"></p>
       <div class="card" id="defaultLook">
@@ -230,6 +230,20 @@
         <div class="row"><label>名称 <input id="lookName" maxlength="24" placeholder="给这个形象取个名字"></label>
           <label><input type="checkbox" id="lookFlip"> 左右翻转</label>
           <button class="small" id="removeLook">移除</button></div>
+        <div id="rigPanel" hidden>
+          <div id="rigReport" role="status"></div>
+          <div id="rigTools" hidden>
+            <div id="rigBadges"></div>
+            <div class="rigPair"><select aria-label="小熊行为" id="rigAction"></select><select aria-label="模型动作或表情" id="rigClip"></select><button class="small" id="rigPlay">▷ 预览</button></div>
+            <small id="rigHint"></small>
+            <details id="rigMore"><summary>参数映射与模型偏好</summary>
+              <div class="rigPair"><select aria-label="控制项" id="rigKey"></select><select aria-label="模型参数" id="rigId"></select></div>
+              <div class="row"><label><input id="rigPhysics" type="checkbox">物理效果</label><label><input id="rigGaze" type="checkbox">跟随鼠标</label><label><input id="rigIdle" type="checkbox">闲时动作</label></div>
+              <div class="rigPair"><label for="rigVoice">本机声音</label><select id="rigVoice"></select><button id="rigReset" class="small">重置映射</button></div>
+              <small>预览只在左侧播放。缺少对应动作时使用现有参数，缺少参数的部位保持原样。仍遵守全局桌宠设置。</small>
+            </details>
+          </div>
+        </div>
         <div id="lookTabs"><button data-view-look="main">主窗口</button><button data-view-look="pet">桌宠</button><button data-view-look="face">头像</button></div>
         <div class="lookFrame">
           <div id="lookSample"><img alt="形象预览"></div>
@@ -241,11 +255,11 @@
             <button id="resetFrame">重置取景</button>
           </div>
         </div>
-        <small>图片形象支持轻微摆动、摸头和打盹，不含 Live2D 表情和口型。</small>
+        <small id="pictureTip">图片形象支持轻微摆动、摸头和打盹，不含 Live2D 表情和口型。</small>
       </div>
     </section>
     <section id="settings" class="panel">
-      <div class="row"><h1>设置</h1><small>Cream Bear · 1.2.2</small></div>
+      <div class="row"><h1>设置</h1><small>Cream Bear · 1.2.3</small></div>
       <div class="card" id="startupSettings">
         <label class="row"><b>开机自启</b><input type="checkbox" id="autoStart" aria-describedby="startupHint" disabled></label>
         <p id="startupHint" role="status">正在读取 Windows 启动项…</p>
@@ -380,5 +394,7 @@
   <small id="expQuota"></small>
   <div class="end"><button type="button" class="small" id="askClose">取消</button><button class="primary" id="lookup">联网查阅</button></div>
 </form></dialog>
-<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script><script src="looks.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="companion.js"></script><script src="growth.js"></script><script src="routine.js"></script><script src="explore.js"></script><script src="mind.js"></script><script src="memory.js"></script>
+<script src="vendor/live2dcubismcore.js"></script><script src="neck.js"></script><script src="poses.js"></script><script src="bear.js"></script><script src="app.js"></script>
+<script src="rig.js"></script><script src="rig-gl.js"></script><script src="rig-ui.js"></script>
+<script src="looks.js"></script><script src="watch.js"></script><script src="life.js"></script><script src="media.js"></script><script src="companion.js"></script><script src="growth.js"></script><script src="routine.js"></script><script src="explore.js"></script><script src="mind.js"></script><script src="memory.js"></script>
 </body></html>

@@ -105,5 +105,37 @@ async function check() {
   }
   console.log('PASS expressive poses and alternating gait without triangle inversion');
   console.log('PASS collar geometry, interrupted nod, doze, wake and 60/120/144 Hz timing');
+  vm.runInContext(read('rig.js').toString(),env);
+  const asset=name=>JSON.parse(read('model/'+name).toString());
+  const manifest=asset('CreamBear.model3.json'),files=manifest.FileReferences,library=[];
+  for(const [group,clips] of Object.entries(files.Motions)){
+    for(const {File} of clips)library.push({group,name:File,expression:false,data:asset(File)});
+  }
+  for(const e of files.Expressions)library.push({name:e.File,group:e.Name,expression:true,data:asset(e.File)});
+  const settings={actions:{},parameters:{},gaze:true,idle:true,physics:true};
+  const driver=env.rigDriver(model,{library,groups:manifest.Groups,physics:asset(files.Physics)},settings);
+  assert.equal(driver.clips.length,11);assert.equal(driver.physics,2);
+  assert.match(driver.mapped('smile').label,/smile/);
+  driver.play('blink',0);
+  driver.update(.44,1/60,{},false,.8);
+  assert.ok(value('ParamEyeLOpen')<.1&&value('ParamEyeROpen')<.1);
+  assert.ok(Math.abs(value('ParamMouthOpenY')-.8)<.01);
+  for(let n=1;n<=60;n++)driver.update(.44+n/60,1/60,{},true,null);
+  assert.ok(value('ParamEyeLOpen')<.1 && value('ParamEyeROpen')<.1);
+  settings.actions.nod=driver.mapped('shy').key;
+  assert.ok(driver.mapped('nod').expression);
+  for(let n=1;n<180;n++){
+    driver.update(2+n/60,1/60,{x:.6,y:.2},false,Math.sin(n*.1)*.3+.5);
+    assert.ok(p.values.every(Number.isFinite));
+  }
+  assert.ok(value('ParamAngleX')>2);
+  const custom={parameters:{ids:['Left','Right','Lip'],values:new Float32Array(3),
+    defaultValues:[1,1,0],minimumValues:[0,0,0],maximumValues:[1,1,1]},update(){}};
+  const basic=env.rigDriver(custom,{library:[],groups:[{Name:'EyeBlink',Ids:['Left','Right']}]},
+    {...settings,parameters:{ParamMouthOpenY:'Lip'}});
+  basic.play('blink',0);basic.update(.11,.02,{},false,.7);
+  const [left,right,lip]=custom.parameters.values;
+  assert.ok(left<.01&&right<.01&&lip>.69);
+  console.log('PASS imported Cubism model, motion and expression mapping, physics, gaze, blink, sleep and nonstandard lip sync');
 }
 setImmediate(()=>check().catch(e=>{console.error(e);process.exitCode=1}));

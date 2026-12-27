@@ -1,4 +1,23 @@
 #portrait,.customLook .character>img{display:none}
+#rigCanvas,.customLook.rigReady #portrait{display:none}
+.customLook.rigReady #rigCanvas{display:block;pointer-events:none}
+.lookHeader{gap:6px;flex-wrap:wrap}
+.lookHeader b{margin-right:auto}
+.lookHeader button{font-size:12px;padding:6px 10px}
+#rigPanel{margin-top:12px;background:linear-gradient(115deg,#f3efff,#fff6f1);padding:12px 14px;border-radius:14px}
+#rigReport{color:#60479d;font-weight:600;font-size:13px}
+#rigBadges{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}
+#rigBadges span{padding:2px 7px;font-size:11px;border-radius:10px}
+#rigBadges .yes{color:#24755e;background:#e3f6ee}
+#rigBadges .no{color:#875931;background:#fff1d9}
+.rigPair{display:flex;align-items:center;gap:6px;margin:10px 0;min-width:0}
+.rigPair select{min-width:0;flex:1;width:0;max-width:none;padding:6px;border-radius:9px;background:white;font-size:12px}
+.rigPair :is(#rigAction,#rigKey){flex:0 0 93px}
+#rigMore{font-size:12px;color:#655581}
+#rigHint{display:block;margin:-4px 0 7px}
+#rigMore summary{cursor:pointer}
+#rigMore input{margin:0;width:15px;height:15px}
+#looks>.row:first-child{position:sticky;top:-26px;padding:8px 0;background:#fdfcff;z-index:2}
 .customLook #model{opacity:0}
 .customLook #portrait{display:block;position:absolute;inset:0;pointer-events:none;transform-origin:50% 83%;
   --size:var(--main-scale);--dx:var(--main-x);--dy:var(--main-y)}

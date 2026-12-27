@@ -42,6 +42,7 @@
     return y;
   }
 
+  window.cubismSample=sample;
   async function live(){
     const core = window.Live2DCubismCore;
     const gl = canvas.getContext('webgl',{alpha:true, premultipliedAlpha:true, antialias:true});

@@ -174,7 +174,7 @@ const media=(()=>{
     }
     const ticket=String(++sequence);
     state('speak','小熊正在说话…');
-    send('say',{ticket,text:chunks.shift(),voice:speaker.value,style,speed:Number(pace.value)});
+    send('say',{ticket,text:chunks.shift(),voice:window.rigVoice||speaker.value,style,speed:Number(pace.value)});
     timer=setTimeout(()=>{if(ticket===String(sequence)){stop();toast('朗读超时，请检查扬声器。')}},90000);
   }
   function say(text){

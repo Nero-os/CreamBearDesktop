@@ -319,6 +319,7 @@ window.chrome.webview.addEventListener('message',({data:d})=>{
     case 'startup':showStartup(d);break;
     case 'looks':looks.receive(d);break;
     case 'picture':looks.picture(d);break;
+    case 'rig':liveRig.receive(d);break;
     case 'tasks':tasks=d.rows;drawTasks();life.tasks();companion.draw();break;
     case 'growth':growth.receive(d.book);break;
     case 'routine':routine.receive(d.state);break;

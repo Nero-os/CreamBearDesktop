@@ -676,6 +676,7 @@ internal sealed partial class Desktop : Window
                     profile.ShareProgress = Flag("enabled") && profile.Cloud.Provider=="paired";
                     profile.Save(FileName); Sync(); nextPush=default; await Scan(); break;
                 case "look": await ChangeLook(msg); break;
+                case "rig": await SendRig(Get("id"),Get("request")); break;
                 case "startup":
                     StartupState(msg.TryGetProperty("enabled",out var enabled) ? enabled.GetBoolean() : null);
                     break;
@@ -920,7 +921,7 @@ internal sealed partial class Desktop : Window
             File.AppendAllText(log,"\nsynthetic wake and dictation: "+recognized);
         }
         catch(Exception e){File.AppendAllText(log,"\nmedia check: "+e);}
-        foreach (string name in new[]{"chat","attachment","companion","permissions","mind","mindHistory","explore","interests","routine","routinePrefs","tasks","daily","memory","diary","week","growth","settings","looks","customPet","life","pet","perched","perchMenu"})
+        foreach (string name in new[]{"chat","attachment","companion","permissions","mind","mindHistory","explore","interests","routine","routinePrefs","tasks","daily","memory","diary","week","growth","settings","looks","customPet","liveModel","livePet","life","pet","perched","perchMenu"})
         {
             if (name == "pet")
             {
@@ -1061,6 +1062,31 @@ internal sealed partial class Desktop : Window
                 File.AppendAllText(log,$", undo: {undo}");
                 TogglePet();
             }
+            else if(name=="liveModel")
+            {
+                await Core.ExecuteScriptAsync("$('#editLooks').click();$('#pickFolder').click()");
+                await AwaitLook();
+                await AwaitRig();
+                await Core.ExecuteScriptAsync("""
+                    $('#toast').classList.remove('show');
+                    $('#lookZoom').value=141;$('#lookZoom').oninput();
+                    $('#lookY').value=23;$('#lookY').oninput();
+                    $('#rigClip').value='clip5';$('#rigClip').onchange();$('#rigPlay').click();
+                    $('#looks').scrollTop=0;
+                    """);
+                File.AppendAllText(log,"\nLive2D: "+await Core.ExecuteScriptAsync("[$('#rigReport').textContent,$('#rigBadges').innerText,$('#applyLook').disabled]"));
+            }
+            else if(name=="livePet")
+            {
+                await Core.ExecuteScriptAsync("$('#applyLook').click()");
+                await AwaitLook();
+                var state=Wardrobe.Load(LooksFile);
+                var live=state.Find(state.Active);
+                File.AppendAllText(log,$"\nLive2D saved: {live?.Info.Rig?.Actions.GetValueOrDefault("smile")=="clip5" && live.Png.Length>1000}");
+                await Core.ExecuteScriptAsync("$('#lookList button').click();$('#leaveLooks').click()");
+                await AwaitRig();
+                TogglePet();
+            }
             else if(name=="life")
                 await Core.ExecuteScriptAsync("$('#weatherMode').value='snow';$('#weatherMode').onchange();$('#lifeBadge').click()");
             else if(name=="perchMenu")await Core.ExecuteScriptAsync("$('#lifeBadge').click()");
@@ -1097,6 +1123,16 @@ internal sealed partial class Desktop : Window
             await Task.Delay(500);
             using var stream = File.Create(Path.Combine(root,name+".png"));
             await Core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+            if(name=="livePet")
+            {
+                var active=wardrobe.Active;
+                var live=await Core.ExecuteScriptAsync("document.body.classList.contains('rigReady') && $('#rigCanvas').clientHeight>0");
+                TogglePet();
+                await Core.ExecuteScriptAsync("$('#editLooks').click();$('#removeLook').click();$('#yes').click()");
+                await AwaitLook();
+                File.AppendAllText(log,$", reloaded: {live}, removed: {wardrobe.Items.Count==0 && active!="" && !File.Exists(RigFile(active))}");
+                await Core.ExecuteScriptAsync("$('#leaveLooks').click()");
+            }
             if(name=="customPet")
             {
                 TogglePet();

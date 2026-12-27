@@ -9,12 +9,12 @@ internal record Framing(int Zoom=100,int X=0,int Y=0)
 {
     public bool Valid => Zoom is >=60 and <=220 && X is >=-45 and <=45 && Y is >=-45 and <=45;
 }
-internal record Look(string Id,string Name,Framing Main,Framing Pet,int Focus=30,bool Flip=false)
+internal record Look(string Id,string Name,Framing Main,Framing Pet,int Focus=30,bool Flip=false,RigSettings? Rig=null)
 {
     public void Validate()
     {
         if(!Guid.TryParseExact(Id,"N",out _) || string.IsNullOrWhiteSpace(Name) || Name.Length>24 ||
-           Name.Any(char.IsControl) || Main?.Valid!=true || Pet?.Valid!=true || Focus is <0 or >100)
+           Name.Any(char.IsControl) || Main?.Valid!=true || Pet?.Valid!=true || Focus is <0 or >100 || Rig?.Valid==false)
             throw new InvalidDataException("请检查形象名称和画面位置。");
     }
 }
@@ -67,6 +67,8 @@ internal record Wardrobe(string Active,List<Outfit> Items)
         if(selection==null)return this with {Active=""};
         selection.Validate();
         var found=Find(selection.Id);
+        if(((found??pending)?.Info.Rig==null)!=(selection.Rig==null))
+            throw new InvalidDataException("形象类型不匹配，请重新选择。");
         if(found!=null)return new(selection.Id,Items.Select(x=>x==found?x with {Info=selection}:x).ToList());
         if(pending?.Info.Id!=selection.Id)throw new InvalidDataException("请重新选择图片。");
         if(Items.Count>=Limit)throw new InvalidDataException("最多保存 6 个自定义形象，请先移除一个。");

@@ -197,7 +197,7 @@ const life=(()=>{
     if(pet&&!perched&&cfg.petRoam&&!working&&now>=nextWalk&&!scene.matches(':hover')){
       nextWalk=now+60000;send('walk',{automatic:true});return;
     }
-    if(now<nextIdle)return;
+    if(now<nextIdle||window.rigNoIdle)return;
     nextIdle=now+18000+Math.random()*18000;
     const actions=working?['think','look']:phase.sleepy&&cfg.petRoutine?
       ['yawn','dream','stretch']:window.bearMood?.actions||['look','stretch','dream','yawn','smile'];

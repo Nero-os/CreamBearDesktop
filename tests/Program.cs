@@ -24,6 +24,7 @@ try {
     MindTests.Run(Check,root.FullName);
     LoginShortcutTests.Run(Check,root.FullName);
     WardrobeTests.Run(Check,root.FullName);
+    LivePackageTests.Run(Check,root.FullName);
     await ExplorationTests.Run(Check,root.FullName);
     if(args.Contains("--public-reading"))
     {
